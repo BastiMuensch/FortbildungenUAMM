@@ -133,7 +133,7 @@ export const FortbildungSchema = z
         "Der FIBS-Link muss mit https:// beginnen.",
       ),
 
-    status: z.enum(STATUS_VALUES).default("ENTWURF"),
+    status: z.enum(STATUS_VALUES, { error: "Bitte einen gültigen Status wählen." }),
   })
   .refine((daten) => daten.ende > daten.beginn, {
     message: "Das Ende muss nach dem Beginn liegen.",
@@ -273,7 +273,7 @@ export function formDataZuEingabe(formData: FormData) {
     referenten: liste("referenten"),
     fibsLehrgangsnummer: text("fibsLehrgangsnummer"),
     fibsUrl: text("fibsUrl"),
-    status: text("status") || "ENTWURF",
+    status: text("status"),
   };
 }
 
@@ -292,9 +292,9 @@ export const FELD_ZU_TAB: Record<string, string> = {
   beginn: "eckdaten",
   ende: "eckdaten",
   veranstaltungsortId: "eckdaten",
-  status: "eckdaten",
-  fibsLehrgangsnummer: "eckdaten",
-  fibsUrl: "eckdaten",
+  status: "status-fibs",
+  fibsLehrgangsnummer: "status-fibs",
+  fibsUrl: "status-fibs",
   beschreibungHtml: "beschreibung",
   schularten: "zielgruppe",
   fach: "zielgruppe",

@@ -24,9 +24,11 @@ const STATUS_STIL: Record<
 
 export function StatusKennzeichen({
   status,
+  zurUeberarbeitung = false,
   className,
 }: {
   status: string;
+  zurUeberarbeitung?: boolean;
   className?: string;
 }) {
   const stil = STATUS_STIL[status] ?? STATUS_STIL.ENTWURF!;
@@ -41,7 +43,7 @@ export function StatusKennzeichen({
       )}
     >
       <Icon className="size-3 shrink-0" aria-hidden />
-      {statusLabel(status)}
+      {status === "ENTWURF" && zurUeberarbeitung ? "Entwurf · zur Überarbeitung" : statusLabel(status)}
     </span>
   );
 }

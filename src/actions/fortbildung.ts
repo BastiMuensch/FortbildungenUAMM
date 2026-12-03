@@ -10,8 +10,8 @@ import { auditLog } from "@/lib/audit";
 import { sanitizeBeschreibung, htmlZuText } from "@/lib/sanitize";
 import { bildeSlug } from "@/lib/queries";
 import { normalisiereSchlagwortListe, schlagwortSchluessel } from "@/lib/schlagwort";
-import { istSchuljahrAbgelaufen, operativeFortbildungWhere, schuljahrFuerDatum } from "@/lib/schuljahr";
-import { erlaubteAdminRueckkehr } from "@/lib/adminNavigation";
+import { istSchuljahrAbgelaufen, operativeFortbildungWhere, schuljahrBezeichnung, schuljahrFuerDatum } from "@/lib/schuljahr";
+import { adminBereichUrl, einreichungenUrl, erlaubteAdminRueckkehr } from "@/lib/adminNavigation";
 import {
   STATUS_FUER_REFERENTEN,
   darfFreigeben,
@@ -45,11 +45,24 @@ export async function saveFortbildung(
     throw error;
   }
 
+  const bestehend = id
+    ? await prisma.fortbildung.findUnique({
+        where: { id, AND: [fortbildungScope(user)] },
+        select: { id: true, titel: true, beginn: true, status: true, schuljahr: true, updatedAt: true, createdById: true },
+      })
+    : null;
   // Referentinnen und Referenten dürfen nur an ihre eigenen Termine.
-  if (id && !(await darfBearbeiten(user, id))) {
+  if (id && !bestehend) {
     return {
       fehler: { _: "Diese Fortbildung gehört nicht zu Ihren Veranstaltungen." },
     };
+  }
+
+  const konflikt = {
+    fehler: { _: "Die Fortbildung wurde inzwischen geändert. Sichern Sie Ihre Eingaben und laden Sie die Seite neu, bevor Sie erneut speichern." },
+  };
+  if (bestehend && formData.get("bearbeitungsstand") !== bestehend.updatedAt.toISOString()) {
+    return konflikt;
   }
 
   const geparst = FortbildungSchema.safeParse(formDataZuEingabe(formData));
@@ -82,18 +95,12 @@ export async function saveFortbildung(
 
     // Eine bereits veröffentlichte Ausschreibung darf nicht unbemerkt
     // umgeschrieben werden — sonst wäre die Freigabe wertlos.
-    if (id) {
-      const bisher = await prisma.fortbildung.findUnique({
-        where: { id, AND: [fortbildungScope(user)] },
-        select: { status: true },
-      });
-      if (bisher && !STATUS_FUER_REFERENTEN.includes(bisher.status as never)) {
-        return {
-          fehler: {
-            _: "Diese Fortbildung ist bereits freigegeben und lässt sich nur noch von der Administration ändern. Die Teilnehmerzahl können Sie bei eigenen SchiLf weiterhin unter Nachbereitung melden.",
-          },
-        };
-      }
+    if (bestehend && !STATUS_FUER_REFERENTEN.includes(bestehend.status as never)) {
+      return {
+        fehler: {
+          _: "Diese Fortbildung ist bereits freigegeben und lässt sich nur noch von der Administration ändern. Die Teilnehmerzahl können Sie bei eigenen SchiLf weiterhin unter Nachbereitung melden.",
+        },
+      };
     }
   }
 
@@ -179,24 +186,25 @@ export async function saveFortbildung(
 
   let fortbildungId: string;
 
-  if (id) {
-    const bestehend = await prisma.fortbildung.findUnique({
-      where: { id, AND: [fortbildungScope(user)] },
-      select: { id: true, titel: true, beginn: true, slug: true, status: true, schuljahr: true },
-    });
-    if (!bestehend) return { fehler: { _: "Diese Fortbildung existiert nicht mehr." } };
+  if (bestehend) {
+    const id = bestehend.id;
     if (bestehend.schuljahr !== schuljahrFuerDatum(daten.beginn)) {
       return { fehler: { beginn: "Der Termin kann nicht in ein anderes Schuljahr verschoben werden. Bitte für die neue Planung eine Kopie anlegen." } };
     }
 
-    // Die bedingte Aktualisierung ist der verbindliche Frist-Check. Sie
-    // verhindert, dass ein zwischen Formularaufruf und Speichern abgelaufener
-    // Datensatz durch einen neuen Termin wieder operativ wird.
+    // Beim Schreiben zugleich Frist, Zugriff und Formularstand prüfen.
     const gespeichert = await prisma.$transaction(async (tx) => {
       const aktualisiert = await tx.fortbildung.updateMany({
-        where: { AND: [{ id, schuljahr: bestehend.schuljahr }, fortbildungScope(user), operativeFortbildungWhere()] },
+        where: {
+          id,
+          schuljahr: bestehend.schuljahr,
+          status: bestehend.status,
+          updatedAt: bestehend.updatedAt,
+          AND: [fortbildungScope(user), operativeFortbildungWhere()],
+        },
         data: {
           ...basisDaten,
+          updatedAt: new Date(Math.max(Date.now(), bestehend.updatedAt.getTime() + 1)),
           ...statusMetadaten(bestehend.status, daten.status, user),
           ...(bestehend.titel !== daten.titel || bestehend.beginn.getTime() !== daten.beginn.getTime()
             ? { slug: bildeSlug(daten.titel, daten.beginn, bestehend.id) } : {}),
@@ -213,7 +221,7 @@ export async function saveFortbildung(
       await tx.fortbildungReferent.createMany({ data: referentIds.map((referentId) => ({ fortbildungId: id, referentId })) });
       return true;
     });
-    if (!gespeichert) return { fehler: { _: "Diese Fortbildung ist inzwischen abgelaufen und kann nicht mehr geändert werden." } };
+    if (!gespeichert) return konflikt;
 
     fortbildungId = id;
     await auditLog({
@@ -224,26 +232,18 @@ export async function saveFortbildung(
       details: { titel: daten.titel, status: daten.status },
     });
   } else {
-    const angelegt = await prisma.fortbildung.create({
+    fortbildungId = crypto.randomUUID();
+    await prisma.fortbildung.create({
       data: {
+        id: fortbildungId,
         ...basisDaten,
         ...statusMetadaten(null, daten.status, user),
-        // Platzhalter, weil der Slug die ID braucht, die es erst nach dem
-        // Insert gibt. Wird direkt darunter ersetzt.
-        slug: `neu-${crypto.randomUUID()}`,
+        slug: bildeSlug(daten.titel, daten.beginn, fortbildungId),
         createdById: user.id,
         quelle: "MANUELL",
         ...verknuepfungen,
       },
-      select: { id: true },
     });
-
-    await prisma.fortbildung.update({
-      where: { id: angelegt.id },
-      data: { slug: bildeSlug(daten.titel, daten.beginn, angelegt.id) },
-    });
-
-    fortbildungId = angelegt.id;
     await auditLog({
       userId: user.id,
       aktion: "CREATE",
@@ -257,9 +257,25 @@ export async function saveFortbildung(
   revalidatePath("/fortbildungen");
   revalidatePath("/kalender");
 
-  const rueckkehrUrl = erlaubteAdminRueckkehr(formData.get("rueckkehr")?.toString());
+  const kontext = {
+    bezirk: daten.bezirkId,
+    schuljahr: schuljahrBezeichnung(schuljahrFuerDatum(daten.beginn)),
+  };
+  if (
+    bestehend &&
+    user.role === "REFERENT" &&
+    bestehend.createdById !== user.id &&
+    (!user.referentId || !referentIds.includes(user.referentId))
+  ) {
+    redirect(adminBereichUrl("/admin/fortbildungen?zuordnung=beendet", kontext));
+  }
+
+  const neuEingereicht = daten.status === "EINGEREICHT" && bestehend?.status !== "EINGEREICHT";
+  const rueckkehrUrl = neuEingereicht
+    ? einreichungenUrl(user.role, kontext)
+    : erlaubteAdminRueckkehr(formData.get("rueckkehr")?.toString());
   const ziel = new URL(`/admin/fortbildungen/${fortbildungId}`, "https://intern.invalid");
-  ziel.searchParams.set("gespeichert", "1");
+  ziel.searchParams.set("gespeichert", crypto.randomUUID());
   if (rueckkehrUrl) ziel.searchParams.set("zurueck", rueckkehrUrl);
   redirect(`${ziel.pathname}${ziel.search}`);
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { fortbildungsDetailUrl } from "@/lib/adminNavigation";
 import { Globe, MapPin, Pencil } from "lucide-react";
 
 import {
@@ -34,6 +35,7 @@ interface Zeile extends ZeitAenderung {
   maxTn: number;
   tnTatsaechlich: number | null;
   status: string;
+  freigabeNotiz: string | null;
   inFibs: boolean;
   fibsLehrgangsnummer: string | null;
   quelle: string;
@@ -53,7 +55,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
           return (
             <Link
               key={f.id}
-              href={detailUrl(f.id, rueckkehrUrl)}
+              href={fortbildungsDetailUrl(f.id, rueckkehrUrl)}
               className={cn(
                 "rounded-2xl border border-l-4 bg-card p-4 shadow-sm outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
                 ebene.kante,
@@ -79,7 +81,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
                 {f.quelle === "FIBS_IMPORT" ? (
                   <Badge variant="outline">aus FIBS</Badge>
                 ) : null}
-                <StatusKennzeichen status={f.status} />
+                <StatusKennzeichen status={f.status} zurUeberarbeitung={Boolean(f.freigabeNotiz)} />
                 {zeigeZeitAenderungen ? <ZeitAenderungsHinweis fortbildung={f} kompakt /> : null}
                 <FibsKennzeichen
                   inFibs={f.inFibs}
@@ -148,7 +150,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
 
               <TableCell className="whitespace-normal py-5">
                 <Link
-                  href={detailUrl(f.id, rueckkehrUrl)}
+                  href={fortbildungsDetailUrl(f.id, rueckkehrUrl)}
                   className="block min-w-0 break-words font-medium leading-snug [overflow-wrap:anywhere] underline-offset-4 hover:underline"
                 >
                   {f.titel}
@@ -212,7 +214,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
 
               <TableCell className="whitespace-normal py-5">
                 <div className="flex min-w-0 flex-col items-start gap-1.5">
-                  <StatusKennzeichen status={f.status} />
+                  <StatusKennzeichen status={f.status} zurUeberarbeitung={Boolean(f.freigabeNotiz)} />
                   {zeigeZeitAenderungen ? <ZeitAenderungsHinweis fortbildung={f} kompakt /> : null}
                   <FibsKennzeichen
                     inFibs={f.inFibs}
@@ -225,7 +227,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
 
               <TableCell className="w-20 whitespace-normal px-3 py-5 text-right">
                 <Link
-                  href={detailUrl(f.id, rueckkehrUrl)}
+                  href={fortbildungsDetailUrl(f.id, rueckkehrUrl)}
                   aria-label={`${f.titel} bearbeiten`}
                   className="ml-auto flex size-7 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
@@ -239,12 +241,6 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
       </div>
     </div>
   );
-}
-
-function detailUrl(id: string, rueckkehrUrl?: string) {
-  return rueckkehrUrl
-    ? `/admin/fortbildungen/${id}?zurueck=${encodeURIComponent(rueckkehrUrl)}`
-    : `/admin/fortbildungen/${id}`;
 }
 
 /** Den Ortsnamen nur ergänzen, wenn er nicht schon im Schulnamen vorkommt. */

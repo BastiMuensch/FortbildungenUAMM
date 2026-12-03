@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { fortbildungsDetailUrl } from "@/lib/adminNavigation";
 import { BookOpen, Building2, Globe, MapPin, Users } from "lucide-react";
 
 import type { KatalogEintrag } from "@/lib/katalog";
@@ -34,7 +35,7 @@ export function KatalogTabelle({
         return (
           <Link
             key={eintrag.id}
-            href={detailUrl(eintrag.id, rueckkehrUrl)}
+            href={fortbildungsDetailUrl(eintrag.id, rueckkehrUrl)}
             className="group block border-l-4 border-l-transparent p-4 transition-colors hover:border-l-primary hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
@@ -95,10 +96,4 @@ export function KatalogTabelle({
       })}
     </div>
   );
-}
-
-function detailUrl(id: string, rueckkehrUrl?: string): string {
-  return rueckkehrUrl
-    ? `/admin/fortbildungen/${id}?zurueck=${encodeURIComponent(rueckkehrUrl)}`
-    : `/admin/fortbildungen/${id}`;
 }

@@ -26,6 +26,8 @@ import { filtereOrte, kompetenzAuswahlUmschalten } from "@/lib/formularauswahl";
 import { ferienStatus, terminWarnung } from "@/lib/ferien";
 import { bildeSlug } from "@/lib/queries";
 import { filterZuWhere, leseFilter, suchbegriffe } from "@/lib/filter";
+import { adminBereichUrl, aktivesMenueziel, einreichungenUrl, fortbildungsDetailUrl, leseAdminKontext } from "@/lib/adminNavigation";
+import { arbeitslisten } from "@/components/admin/Arbeitslisten";
 import { mapFibsLehrgang } from "@/lib/fibs/mapper";
 import { parseSuchergebnis } from "@/lib/fibs/parser";
 import {
@@ -56,6 +58,37 @@ function pruefe(name: string, ist: unknown, soll: unknown) {
         ? ""
         : `\n         ist:  ${JSON.stringify(ist)}\n         soll: ${JSON.stringify(soll)}`),
   );
+}
+
+console.log("\nNavigation nach der Einreichung");
+const folgejahr = { bezirk: "bezirk-a", schuljahr: "2027/2028" };
+const eingereichteListe = einreichungenUrl("REFERENT", folgejahr);
+pruefe("Referierende gelangen zu ihren Einreichungen", eingereichteListe, "/admin/fortbildungen?ansicht=eingereicht&bezirk=bezirk-a&schuljahr=2027%2F2028");
+pruefe("Verwaltung gelangt zur Freigabeliste", einreichungenUrl("ADMIN", folgejahr), "/admin/freigaben?bezirk=bezirk-a&schuljahr=2027%2F2028");
+const detailKontext = leseAdminKontext(new URLSearchParams({ zurueck: eingereichteListe }));
+pruefe("Hauptmenü behält Bezirk und Schuljahr nach Einreichung", adminBereichUrl("/admin", detailKontext), "/admin?bezirk=bezirk-a&schuljahr=2027%2F2028");
+
+console.log("\nArbeitsleiste und Rückweg");
+for (const rolle of ["REFERENT", "ADMIN", "RVS"] as const) {
+  const listen = arbeitslisten(rolle);
+  pruefe(`Arbeitslisten für ${rolle}`, listen.map(liste => liste.id), rolle === "REFERENT"
+    ? ["alle", "entwuerfe", "eingereicht", "nachbereitung"]
+    : ["alle", "entwuerfe", "freigaben", "fibs", "nachbereitung"]);
+  for (const liste of listen) {
+    const ziel = new URL(adminBereichUrl(liste.href, folgejahr), "https://intern.invalid");
+    const detail = new URL(fortbildungsDetailUrl("termin", ziel.pathname + ziel.search), ziel);
+    pruefe(`${rolle}: ${liste.label} bleibt auch auf der Detailseite markiert`,
+      aktivesMenueziel(detail.pathname, detail.searchParams, rolle), liste.href);
+  }
+}
+for (const [herkunft, menue] of [
+  ["/admin/kalender?monat=2027-03", "/admin/kalender"],
+  ["/admin/auswertung?referent=person", "/admin/katalog"],
+  ["/admin", "/admin"],
+  ["https://example.invalid/admin/freigaben", "/admin/fortbildungen"],
+]) {
+  const detail = new URL(fortbildungsDetailUrl("termin", herkunft), "https://intern.invalid");
+  pruefe(`Rückweg aus ${herkunft}`, aktivesMenueziel(detail.pathname, detail.searchParams, "ADMIN"), menue);
 }
 
 console.log("\nFormularauswahl");
@@ -137,6 +170,9 @@ for (const status of ["ENTWURF", "EINGEREICHT"]) {
   const ergebnis = FortbildungSchema.safeParse(formDataZuEingabe(formular));
   pruefe(`${status}: Kurzdatum und leere FIBS-Felder sind zulässig`, ergebnis.success, true);
   if (ergebnis.success) pruefe(`${status}: Einreichungspflichten erfüllt`, pruefeVeroeffentlichung(ergebnis.data), null);
+  formular.delete("status");
+  pruefe(`${status}: Fehlender Status führt nicht zu einem Entwurf`, FortbildungSchema.safeParse(formDataZuEingabe(formular)).success, false);
+  formular.set("status", status);
   formular.delete("bezirkId");
   pruefe(`${status}: Ausschreibung ohne Bezirk wird abgewiesen`, FortbildungSchema.safeParse(formDataZuEingabe(formular)).success, false);
   formular.set("bezirkId", "00000000-0000-4000-8000-000000000010");
@@ -146,6 +182,9 @@ for (const status of ["ENTWURF", "EINGEREICHT"]) {
 pruefe("Listenfehler führt zum Schlagwort-Abschnitt", fehlerTab("schlagworte.0"), "zielgruppe");
 pruefe("Listenfehler führt zum Referenten-Abschnitt", fehlerTab("referenten.0"), "referenten");
 pruefe("Datumsfehler führt zu den Eckdaten", fehlerTab("beginn"), "eckdaten");
+for (const feld of ["status", "fibsUrl", "fibsLehrgangsnummer"]) {
+  pruefe(`Fehler bei ${feld} führt zu Status und FIBS`, fehlerTab(feld), "status-fibs");
+}
 pruefe("Allgemeiner Fehler hat keinen falschen Abschnitt", fehlerTab("_"), undefined);
 pruefe("ISO-Kalenderwoche beginnt montags", isoKalenderwoche(new Date("2026-01-01T12:00:00Z")), 1);
 pruefe("Anzeige auf Deutsch", formatDatumZeit(new Date("2026-10-15T12:00:00Z")), "15.10.2026, 14:00");

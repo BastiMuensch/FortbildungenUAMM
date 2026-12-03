@@ -14,7 +14,9 @@ import { ERFASSER, fortbildungScope, requireRole } from "@/lib/auth";
 import { istEinrichtungOffen } from "@/lib/schulamt";
 import { darfFreigeben } from "@/constants/fortbildung";
 import { baueUrl, leseFilter, type SuchParameter } from "@/lib/filter";
-import { adminBereichUrl, adminSchuljahr } from "@/lib/adminNavigation";
+import { adminBereichUrl, adminSchuljahr, einreichungenUrl } from "@/lib/adminNavigation";
+import { zaehleEinreichungen } from "@/lib/fortbildungsAufgaben";
+import { WeitereEinreichungen } from "@/components/admin/FortbildungsNavigation";
 import { parseSchuljahr, schuljahrWhere } from "@/lib/schuljahr";
 import { formatDatum } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,7 @@ export default async function AdminDashboard({
     const wert = params[name];
     return Array.isArray(wert) ? Boolean(wert[0]) : Boolean(wert);
   })) redirect(baueUrl("/admin/fortbildungen", params, { bereich: undefined }));
-  if (bereich === "freigaben" && istAdmin) redirect(baueUrl("/admin/freigaben", params, { bereich: undefined }));
+  if (bereich === "freigaben") redirect(einreichungenUrl(user.role, params));
   if (bereich === "nachbereitung" && darfNachbereiten) redirect(baueUrl("/admin/nachbereitung", params, { bereich: undefined }));
 
   const jetzt = new Date();
@@ -51,8 +53,8 @@ export default async function AdminDashboard({
   const basis = { AND: [scope, kontextFilter, schuljahrFilter] };
   const nachbereitungBereich = istAdmin ? scope : { AND: [scope, { organisationsform: "SCHILF" }] };
 
-  const [freigaben, fibs, nachbereitungen, naechsterTermin] = await Promise.all([
-    istAdmin ? prisma.fortbildung.count({ where: { AND: [basis, { status: "EINGEREICHT" }] } }) : Promise.resolve(0),
+  const [einreichungen, fibs, nachbereitungen, naechsterTermin] = await Promise.all([
+    zaehleEinreichungen(user, filter.bezirk, schuljahr),
     istAdmin ? prisma.fortbildung.count({
       where: { AND: [basis, { status: "VEROEFFENTLICHT" }, { organisationsform: { not: "SCHILF" } }, { inFibs: false }, { ende: { gte: jetzt } }] },
     }) : Promise.resolve(0),
@@ -78,7 +80,6 @@ export default async function AdminDashboard({
       select: { id: true, titel: true, beginn: true, bezirk: { select: { name: true } } },
     }),
   ]);
-  const freigabenUrl = adminBereichUrl("/admin/freigaben", params);
   const fibsUrl = baueUrl("/admin/fortbildungen", params, { ansicht: "fibs", bereich: undefined, status: undefined, fibs: undefined });
   const nachbereitungUrl = adminBereichUrl("/admin/nachbereitung", params);
   const katalogUrl = adminBereichUrl("/admin/katalog", params);
@@ -96,10 +97,11 @@ export default async function AdminDashboard({
 
       <section aria-labelledby="aufgaben" className="overflow-hidden rounded-xl border bg-card">
         <h2 id="aufgaben" className="sr-only">Offene Aufgaben</h2>
-        {istAdmin ? <Arbeitszeile icon={ShieldCheck} anzahl={freigaben} titel="Freigaben prüfen" text="Eingereichte Ausschreibungen bearbeiten" href={freigabenUrl} /> : null}
+        <Arbeitszeile icon={ShieldCheck} anzahl={einreichungen.ausgewaehlt} titel={istAdmin ? "Freigaben prüfen" : "Eingereichte Fortbildungen"} text={istAdmin ? "Eingereichte Ausschreibungen bearbeiten" : "Warten auf Freigabe durch die Administration"} href={einreichungenUrl(user.role, params)} />
         {istAdmin ? <Arbeitszeile icon={Globe2} anzahl={fibs} titel="In FIBS ausschreiben" text="Offene RLFB- und ALP-Ausschreibungen" href={fibsUrl} /> : null}
         {darfNachbereiten ? <Arbeitszeile icon={ClipboardCheck} anzahl={nachbereitungen} titel={istAdmin ? "Fortbildungen nachbereiten" : "SchiLf-Zahlen nachtragen"} text={istAdmin ? "Teilnehmerzahlen, Bestätigungen und SchiLf-Nachträge" : "Vergangene eigene oder zugeordnete SchiLf"} href={nachbereitungUrl} letzte /> : null}
       </section>
+      <WeitereEinreichungen anzahl={einreichungen.weitere} rolle={user.role} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border bg-card p-5">

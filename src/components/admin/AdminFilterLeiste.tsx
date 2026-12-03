@@ -40,7 +40,7 @@ export function AdminFilterLeiste({
 
   function setzen(aenderungen: Record<string, string | undefined>) {
     starte(() => {
-      router.push(baueUrl(pathname, params, aenderungen), { scroll: false });
+      router.push(baueUrl(pathname, params, { ...aenderungen, seite: undefined }), { scroll: false });
     });
   }
 
@@ -60,7 +60,7 @@ export function AdminFilterLeiste({
     "schlagwort",
     "fibs",
     ...(zeigeBezirk ? ["bezirk"] : []),
-  ].some((name) => wert(name));
+  ].some((name) => !ohne.includes(name) && wert(name));
   const weitereFilterAktiv = [
     "von",
     "bis",
@@ -71,7 +71,7 @@ export function AdminFilterLeiste({
     "schlagwort",
     "fibs",
     ...(zeigeBezirk ? ["bezirk"] : []),
-  ].some((name) => wert(name));
+  ].some((name) => !ohne.includes(name) && wert(name));
 
   return (
     <div

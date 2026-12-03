@@ -39,7 +39,7 @@ export default async function AdminLayout({
     ...jahrgaenge.map(({ schuljahr }) => schuljahrBezeichnung(schuljahr)),
   ])].sort().reverse();
   return (
-    <div className="flex min-h-full flex-col lg:flex-row">
+    <div className="fortbildungsverwaltung flex min-h-full flex-col bg-background text-foreground md:flex-row">
       <Seitenleiste
         name={user.name ?? user.email}
         rolle={user.role}

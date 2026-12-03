@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useMemo, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -18,7 +17,6 @@ import {
   niveaustufeLabel,
   organisationsformLabel,
   schulartLabel,
-  statusLabel,
 } from "@/constants/fortbildung";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +27,13 @@ import {
   DigCompFelder,
   EckdatenFelder,
   ReferentenFelder,
-  VeroeffentlichungFelder,
+  StatusUndFibsFelder,
   ZielgruppeFelder,
   ortLabel,
 } from "./Abschnitte";
 import { SCHRITTE } from "./schritte";
 import { FehlerUebersicht } from "./FehlerUebersicht";
+import { Speichern } from "./Speichern";
 import { schrittFehler, useFortbildungState } from "./state";
 import type {
   BezirkOption,
@@ -116,10 +115,11 @@ export function FortbildungWizard({
     setIndex(ziel);
   }
 
-  const gemeinsam = { zustand, fehler, darfVeroeffentlichen };
+  const gemeinsam = { zustand, fehler };
 
   return (
     <form ref={formularRef} action={formAction} noValidate className="space-y-8">
+      <input type="hidden" name="status" value={zustand.status} />
       {/* Eine gemeinsame Datumsprüfung statt nativer Prüfung versteckter Felder. */}
       <input type="hidden" name="beschreibungHtml" value={zustand.beschreibung} />
       <input type="hidden" name="niveaustufe" value={zustand.niveaustufe} />
@@ -141,11 +141,8 @@ export function FortbildungWizard({
 
       <FehlerUebersicht
         fehler={serverFehler}
-        onAbschnitt={(abschnitt, feld) => {
-          // Die Status-/FIBS-Felder stehen im Wizard im letzten Schritt.
-          const ziel = ["status", "fibsUrl", "fibsLehrgangsnummer"].includes(feld)
-            ? SCHRITTE.length - 1
-            : SCHRITTE.findIndex((s) => s.id === abschnitt);
+        onAbschnitt={(abschnitt) => {
+          const ziel = SCHRITTE.findIndex((s) => s.id === abschnitt);
           if (ziel >= 0) { setLokaleFehler({}); setIndex(ziel); }
         }}
       />
@@ -155,7 +152,7 @@ export function FortbildungWizard({
         nicht besuchten Schritte beim Absenden. Nur der aktuelle ist sichtbar.
       */}
       <Abschnitt sichtbar={schritt.id === "eckdaten"}>
-        <EckdatenFelder {...gemeinsam} bezirke={bezirke} zeigeVeroeffentlichung={false} />
+        <EckdatenFelder {...gemeinsam} bezirke={bezirke} />
       </Abschnitt>
 
       <Abschnitt sichtbar={schritt.id === "beschreibung"}>
@@ -180,17 +177,13 @@ export function FortbildungWizard({
 
       <Abschnitt sichtbar={letzter}>
         <div className="space-y-6">
+          <StatusUndFibsFelder {...gemeinsam} darfVeroeffentlichen={darfVeroeffentlichen} />
           <Zusammenfassung
             pflichtSchlagworte={pflichtSchlagworte}
             zustand={zustand}
             orte={orte}
             referenten={referenten}
             kompetenzBereiche={kompetenzBereiche}
-          />
-          <VeroeffentlichungFelder
-            zustand={zustand}
-            fehler={fehler}
-            darfVeroeffentlichen={darfVeroeffentlichen}
           />
         </div>
       </Abschnitt>
@@ -204,10 +197,7 @@ export function FortbildungWizard({
         ) : null}
 
         {letzter ? (
-          <Speichern
-            status={zustand.status}
-            darfVeroeffentlichen={darfVeroeffentlichen}
-          />
+          <Speichern status={zustand.status} />
         ) : (
           <Button type="button" onClick={weiter}>
             Weiter
@@ -292,31 +282,6 @@ function Fortschritt({
         );
       })}
     </ol>
-  );
-}
-
-function Speichern({
-  status,
-  darfVeroeffentlichen,
-}: {
-  status: string;
-  darfVeroeffentlichen: boolean;
-}) {
-  const { pending } = useFormStatus();
-
-  const beschriftung =
-    status === "ENTWURF"
-      ? "Als Entwurf speichern"
-      : status === "EINGEREICHT"
-        ? "Zur Freigabe einreichen"
-        : darfVeroeffentlichen
-          ? "Anlegen und veröffentlichen"
-          : "Speichern";
-
-  return (
-    <Button type="submit" disabled={pending}>
-      {pending ? "Wird gespeichert …" : beschriftung}
-    </Button>
   );
 }
 
@@ -418,7 +383,6 @@ function Zusammenfassung({
           label="Schlagworte"
           wert={[...new Set([...pflichtSchlagworte, ...zustand.schlagworte])].join(", ")}
         />
-        <Zeile label="Status" wert={statusLabel(zustand.status)} />
       </dl>
     </div>
   );

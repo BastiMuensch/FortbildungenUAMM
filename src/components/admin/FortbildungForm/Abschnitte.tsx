@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarOff, CalendarRange, Info } from "lucide-react";
+import { CalendarOff, CalendarRange, Link2 } from "lucide-react";
 
 import {
   NIVEAUSTUFEN,
@@ -12,6 +12,7 @@ import {
 } from "@/constants/fortbildung";
 import { cn } from "@/lib/utils";
 
+import { StatusKennzeichen } from "@/components/admin/Kennzeichen";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,7 +41,7 @@ import type {
 } from "./types";
 
 /**
- * Die fünf Feldgruppen der Fortbildung.
+ * Gemeinsame Feldgruppen der Fortbildung.
  *
  * Wizard und Bearbeiten-Ansicht rendern dieselben Komponenten — nur die
  * Rahmung unterscheidet sich (Schritte gegenüber Reitern). Damit kann eine
@@ -51,19 +52,16 @@ interface GemeinsameProps {
   zustand: FortbildungState;
   fehler: Record<string, string>;
   fortbildung?: FortbildungWerte;
-  /** Steuert, ob Veröffentlichen zur Auswahl steht. */
-  darfVeroeffentlichen?: boolean;
 }
 
 // ---------------------------------------------------------------------------
 
 export function EckdatenFelder({
-  bezirke,  zustand,
+  bezirke,
+  zustand,
   fehler,
   fortbildung,
-  darfVeroeffentlichen = true,
-  zeigeVeroeffentlichung = true,
-}: GemeinsameProps & { bezirke: BezirkOption[]; zeigeVeroeffentlichung?: boolean }) {
+}: GemeinsameProps & { bezirke: BezirkOption[] }) {
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <Feld className="md:col-span-2" label="Schulamtsbezirk" pflicht fehler={fehler.bezirkId}
@@ -237,99 +235,87 @@ export function EckdatenFelder({
           eigeneId={fortbildung?.id}
         />
       </div>
-
-      {zeigeVeroeffentlichung ? (
-        <div className="md:col-span-2">
-          <VeroeffentlichungFelder
-            zustand={zustand}
-            fehler={fehler}
-            fortbildung={fortbildung}
-            darfVeroeffentlichen={darfVeroeffentlichen}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-export function VeroeffentlichungFelder({
+export function StatusUndFibsFelder({
   zustand,
   fehler,
-  darfVeroeffentlichen = true,
-}: GemeinsameProps) {
-  // Referentinnen und Referenten reichen ein; veröffentlicht wird von der
-  // Administration. Die Server Action prüft das noch einmal.
+  darfVeroeffentlichen,
+  fortbildung,
+  formularId,
+  speichert,
+  children,
+}: GemeinsameProps & { darfVeroeffentlichen: boolean; formularId?: string; speichert?: boolean; children?: React.ReactNode }) {
   const auswahl = darfVeroeffentlichen
     ? STATUS
     : STATUS.filter((s) => STATUS_FUER_REFERENTEN.includes(s.value));
 
   return (
-    <div className="border bg-muted/30 p-4">
-      <p className="mb-4 flex items-center gap-2 text-sm font-medium">
-        <Info className="size-4 text-muted-foreground" aria-hidden />
-        {darfVeroeffentlichen ? "Veröffentlichung und FIBS" : "Freigabe und FIBS"}
-      </p>
-
-      {!darfVeroeffentlichen ? (
-        <p className="mb-4 text-sm text-muted-foreground text-pretty">
-          Fertige Ausschreibungen werden zur Freigabe eingereicht. Die Administration
-          prüft sie, veröffentlicht sie und trägt sie in FIBS ein.
-        </p>
-      ) : null}
-
-      <div className="grid gap-5 md:grid-cols-3">
-        <Feld label="Status" fehler={fehler.status}>
+    <section id="status-fibs" aria-labelledby="status-fibs-titel" tabIndex={-1} className="scroll-mt-24 rounded-xl border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-5 sm:px-6">
+        <h2 id="status-fibs-titel" className="text-xl font-semibold tracking-tight sm:text-2xl">Status und FIBS</h2>
+        {fortbildung && (
+          <span><span className="sr-only">Gespeicherter Status: </span><StatusKennzeichen status={fortbildung.status} /></span>
+        )}
+      </div>
+      <fieldset disabled={speichert} aria-labelledby="status-fibs-titel" className="grid min-w-0 items-start gap-5 p-4 pb-5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)] sm:gap-6 sm:p-6">
+        <Feld label="Fortbildungsstatus" feldId="fortbildung-status" fehler={fehler.status}>
           <Select
-            name="status"
             value={zustand.status}
             onValueChange={(wert) => zustand.setStatus(String(wert))}
             items={auswahl.map((s) => ({ value: s.value, label: s.label }))}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger id="fortbildung-status" className="w-full data-[size=default]:h-10" aria-describedby="fortbildung-status-hilfe" aria-invalid={Boolean(fehler.status)}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {auswahl.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
-                </SelectItem>
-              ))}
+              {auswahl.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <p id="fortbildung-status-hilfe" className="mt-2 text-sm text-muted-foreground">
             {STATUS.find((s) => s.value === zustand.status)?.beschreibung}
           </p>
         </Feld>
 
-        <Feld label="FIBS-Lehrgangsnummer" fehler={fehler.fibsLehrgangsnummer}>
-          <Input
-            name="fibsLehrgangsnummer"
-            value={zustand.fibsLehrgangsnummer}
-            onChange={(e) => zustand.setFibsLehrgangsnummer(e.target.value)}
-            placeholder="z. B. E123-4/56/7"
-            className="w-full"
-          />
-        </Feld>
-
-        <Feld
-          label="FIBS-Link zur Anmeldung"
-          fehler={fehler.fibsUrl}
-          hinweis="Die verbindliche Anmeldung läuft über FIBS."
-        >
-          <Input
-            name="fibsUrl"
-            type="url"
-            value={zustand.fibsUrl}
-            onChange={(e) => zustand.setFibsUrl(e.target.value)}
-            placeholder="https://fibs.alp.dillingen.de/…"
-            className="w-full"
-            aria-invalid={Boolean(fehler.fibsUrl)}
-          />
-        </Feld>
-      </div>
-    </div>
+        <div className="min-w-0 space-y-4 sm:border-l sm:pl-6">
+          <Feld label="FIBS-Link zur Anmeldung" feldId="fortbildung-fibsUrl" fehler={fehler.fibsUrl}>
+            <div className="relative">
+              <Link2 className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" aria-hidden />
+              <Input
+                id="fortbildung-fibsUrl"
+                form={formularId}
+                name="fibsUrl"
+                type="url"
+                spellCheck={false}
+                value={zustand.fibsUrl}
+                onChange={(e) => zustand.setFibsUrl(e.target.value)}
+                placeholder="https://fibs.alp.dillingen.de/…"
+                className="h-10 pl-9"
+                aria-invalid={Boolean(fehler.fibsUrl)}
+              />
+            </div>
+          </Feld>
+          <Feld label="FIBS-Lehrgangsnummer (optional)" feldId="fortbildung-fibsLehrgangsnummer" fehler={fehler.fibsLehrgangsnummer}>
+            <Input
+              id="fortbildung-fibsLehrgangsnummer"
+              form={formularId}
+              name="fibsLehrgangsnummer"
+              maxLength={50}
+              value={zustand.fibsLehrgangsnummer}
+              onChange={(e) => zustand.setFibsLehrgangsnummer(e.target.value)}
+              placeholder="z. B. E123-4/56/7"
+              className="h-10"
+              aria-invalid={Boolean(fehler.fibsLehrgangsnummer)}
+            />
+          </Feld>
+        </div>
+      </fieldset>
+      {children}
+    </section>
   );
 }
 
@@ -491,6 +477,7 @@ export function ReferentenFelder({
 
 export function Feld({
   label,
+  feldId,
   pflicht,
   hinweis,
   fehler,
@@ -498,6 +485,7 @@ export function Feld({
   children,
 }: {
   label: string;
+  feldId?: string;
   pflicht?: boolean;
   hinweis?: string;
   fehler?: string;
@@ -506,7 +494,7 @@ export function Feld({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label className="flex items-center gap-1">
+      <Label htmlFor={feldId} className="flex items-center gap-1">
         {label}
         {pflicht ? (
           <span className="text-destructive" aria-label="Pflichtfeld">

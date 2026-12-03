@@ -33,6 +33,7 @@ export async function freigeben(id: string): Promise<void> {
     select: {
       titel: true,
       status: true,
+      updatedAt: true,
       niveaustufe: true,
       kompetenzen: { select: { kompetenzCode: true } },
       referenten: { select: { referentId: true } },
@@ -51,23 +52,39 @@ export async function freigeben(id: string): Promise<void> {
     kompetenzen: fortbildung.kompetenzen.map((k) => k.kompetenzCode),
     referenten: fortbildung.referenten.map((r) => r.referentId),
   });
+  const gepruefterStand = {
+    id,
+    AND: [fortbildungScope(user)],
+    status: "EINGEREICHT",
+    updatedAt: fortbildung.updatedAt,
+  };
 
   if (luecken) {
     // Kein stiller Abbruch: Die Notiz erklärt der einreichenden Person, was
     // fehlt, und der Status fällt zurück auf Entwurf.
-    await prisma.fortbildung.updateMany({
-      where: { id, AND: [fortbildungScope(user)], status: "EINGEREICHT" },
+    const zurueckgegeben = await prisma.fortbildung.updateMany({
+      where: gepruefterStand,
       data: {
         status: "ENTWURF",
+        eingereichtAm: null,
         freigabeNotiz: `Freigabe nicht möglich: ${Object.values(luecken).join(" ")}`,
       },
     });
+    if (zurueckgegeben.count === 1) {
+      await auditLog({
+        userId: user.id,
+        aktion: "UPDATE",
+        entitaet: "Fortbildung",
+        entitaetId: id,
+        details: { zurueckgewiesen: true, titel: fortbildung.titel },
+      });
+    }
     alleFrischMachen();
     return;
   }
 
   const veroeffentlicht = await prisma.fortbildung.updateMany({
-    where: { id, AND: [fortbildungScope(user)], status: "EINGEREICHT" },
+    where: gepruefterStand,
     data: {
       status: "VEROEFFENTLICHT",
       freigegebenAm: new Date(),
@@ -76,7 +93,10 @@ export async function freigeben(id: string): Promise<void> {
     },
   });
 
-  if (veroeffentlicht.count === 0) return;
+  if (veroeffentlicht.count === 0) {
+    alleFrischMachen();
+    return;
+  }
 
   await auditLog({
     userId: user.id,

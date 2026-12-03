@@ -6,7 +6,7 @@ import { ladeAuswertung, ladeAuswertungsAuswahl } from "@/lib/auswertungDaten";
 import { ladeBezirksUeberschrift } from "@/lib/bezirke";
 import { formatDatum, formatDatumZeit } from "@/lib/datetime";
 import { baueUrl, type SuchParameter } from "@/lib/filter";
-import { adminBereichUrl } from "@/lib/adminNavigation";
+import { adminBereichUrl, fortbildungsDetailUrl } from "@/lib/adminNavigation";
 import { ORGANISATIONSFORMEN, VERANSTALTUNGSFORMATE, formatLabel, organisationsformKurz, statusLabel } from "@/constants/fortbildung";
 import { Button } from "@/components/ui/button";
 import { AuswertungsTabelle } from "@/components/admin/AuswertungsTabelle";
@@ -28,6 +28,7 @@ export default async function AuswertungsSeite({ searchParams }: { searchParams:
   const [auswertung, auswahl, ueberschrift] = await Promise.all([ladeAuswertung(user, filter), ladeAuswertungsAuswahl(user), ladeBezirksUeberschrift(user, filter.bezirk)]);
   const { gesamt } = auswertung;
   const exportParams: SuchParameter = { schuljahr: filter.schuljahr ?? "alle", von: filter.von, bis: filter.bis, organisationsform: filter.organisationsform, format: filter.format, referent: filter.referent, bezirk: filter.bezirk };
+  const rueckkehrUrl = baueUrl("/admin/auswertung", exportParams, {});
   const referentName = auswahl.referenten.find((referent) => referent.id === filter.referent);
   const eingabeKlasse = "mt-1 block h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const kontextUrl = adminBereichUrl("/admin/auswertung", params);
@@ -89,7 +90,7 @@ export default async function AuswertungsSeite({ searchParams }: { searchParams:
             const auswertbar = istAuswertbar(termin, auswertung.jetzt);
             const tn = auswertbar ? termin.tnTatsaechlich : null;
             return <tr key={termin.id}>
-              <th scope="row" className="min-w-64 text-left font-normal"><Link href={`/admin/fortbildungen/${termin.id}`} className="font-medium underline decoration-border underline-offset-4 hover:decoration-primary">{termin.titel}</Link><span className="mt-1 block text-xs text-muted-foreground">{formatDatum(termin.beginn)} · {organisationsformKurz(termin.organisationsform)} · {formatLabel(termin.format)} · {statusLabel(termin.status)}</span><span className="block text-xs text-muted-foreground">{termin.bezirk.name} · {termin.veranstaltungsort.name}</span></th>
+              <th scope="row" className="min-w-64 text-left font-normal"><Link href={fortbildungsDetailUrl(termin.id, rueckkehrUrl)} className="font-medium underline decoration-border underline-offset-4 hover:decoration-primary">{termin.titel}</Link><span className="mt-1 block text-xs text-muted-foreground">{formatDatum(termin.beginn)} · {organisationsformKurz(termin.organisationsform)} · {formatLabel(termin.format)} · {statusLabel(termin.status)}</span><span className="block text-xs text-muted-foreground">{termin.bezirk.name} · {termin.veranstaltungsort.name}</span></th>
               <td className="text-left">{termin.referenten.map(({ referent }) => `${referent.vorname} ${referent.nachname}`).join(", ") || "Ohne Zuordnung"}</td>
               <td>{auswertungsZahl(termin.maxTn)}</td><td>{tn !== null ? auswertungsZahl(tn) : auswertbar ? <span className="font-semibold text-amber-800">Offen</span> : <span title="Noch nicht beendet oder nicht auswertbarer Status">–</span>}</td><td>{auswertungsProzent(tn !== null && termin.maxTn > 0 ? tn / termin.maxTn : null)}</td>
             </tr>;

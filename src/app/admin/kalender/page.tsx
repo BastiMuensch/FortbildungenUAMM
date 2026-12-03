@@ -8,7 +8,7 @@ import { berlinIsoDatum, formatMonatJahr } from "@/lib/datetime";
 import { Planungskalender } from "@/components/admin/Planungskalender";
 import { Button } from "@/components/ui/button";
 import { baueUrl, type SuchParameter } from "@/lib/filter";
-import { adminBereichUrl } from "@/lib/adminNavigation";
+import { adminBereichUrl, fortbildungsDetailUrl } from "@/lib/adminNavigation";
 
 export const metadata: Metadata = { title: "Planungskalender" };
 
@@ -33,6 +33,7 @@ export default async function PlanungskalenderSeite({
     ausserId: null,
   });
 
+  const rueckkehrUrl = adminBereichUrl(baueUrl("/admin/kalender", {}, { monat: monatsSchluessel(jahr, monatsIndex) }), params);
   const vorheriger = monatsSchluessel(jahr, monatsIndex - 1);
   const naechster = monatsSchluessel(jahr, monatsIndex + 1);
 
@@ -91,7 +92,7 @@ export default async function PlanungskalenderSeite({
       <Planungskalender
         jahr={jahr}
         monatsIndex={monatsIndex}
-        termine={termine}
+        termine={termine.map((termin) => ({ ...termin, detailUrl: fortbildungsDetailUrl(termin.id, rueckkehrUrl) }))}
         darfAlleOeffnen={user.role === "RVS"}
       />
     </div>

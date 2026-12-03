@@ -38,6 +38,7 @@ export interface ReferentOption {
 export interface FortbildungWerte {
   bezirkId: string;
   id: string;
+  bearbeitungsstand: string;
   titel: string;
   kurztitel: string | null;
   beschreibungHtml: string;

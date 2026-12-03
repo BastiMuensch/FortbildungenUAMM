@@ -29,10 +29,20 @@ const { meldeTeilnehmerzahl, setzeSchilfFibsNachtrag, setzeTeilnahmebestaetigung
 const { speichereReferent, entferneReferent } = require("../src/actions/stammdaten");
 const { zugangEntziehen } = require("../src/actions/zugang");
 const prefix = `bezirketest-${Date.now()}`;
+const kompetenzCode = `9.${Date.now()}`;
 const form = (o) => { const f = new FormData(); Object.entries(o).forEach(([k, v]) => f.set(k, String(v))); return f; };
 const anmelden = async (u) => setSessionCookie(await signToken(u.id, u.sessionVersion));
 const tokenAus = (link) => new URL(link).searchParams.get("token");
-const redirectErwartet = async (p) => { try { await p; assert.fail("Redirect erwartet"); } catch (e) { assert.equal(e.digest, "NEXT_REDIRECT"); } };
+const redirectErwartet = async (aktion) => {
+  let ergebnis;
+  try {
+    ergebnis = await aktion;
+  } catch (error) {
+    assert.equal(error.digest, "NEXT_REDIRECT");
+    return new URL(error.message, "https://intern.invalid");
+  }
+  assert.fail(`Redirect erwartet, erhalten: ${JSON.stringify(ergebnis)}`);
+};
 
 (async () => {
   const loeschen = async () => {
@@ -40,15 +50,17 @@ const redirectErwartet = async (p) => { try { await p; assert.fail("Redirect erw
     await prisma.fortbildung.deleteMany({ where: { titel: { startsWith: prefix } } });
     await prisma.veranstaltungsort.deleteMany({ where: { name: { startsWith: prefix } } });
     await prisma.referent.deleteMany({ where: { OR: [{ email: { startsWith: prefix } }, { user: { email: { startsWith: prefix } } }] } });
+    await prisma.digCompKompetenz.deleteMany({ where: { code: kompetenzCode } });
     await prisma.user.deleteMany({ where: { email: { startsWith: prefix } } });
     await prisma.bezirk.deleteMany({ where: { name: { startsWith: prefix } } });
   };
   await loeschen();
   try {
     const [a, b] = await Promise.all([prisma.bezirk.create({ data: { name: `${prefix}-A` } }), prisma.bezirk.create({ data: { name: `${prefix}-B` } })]);
-    const rvs = await prisma.user.create({ data: { email: `${prefix}-rvs@test`, role: "RVS" } });
-    const adminA = await prisma.user.create({ data: { email: `${prefix}-a@test`, role: "ADMIN", bezirke: { connect: { id: a.id } } } });
-    const adminB = await prisma.user.create({ data: { email: `${prefix}-b@test`, role: "ADMIN", bezirke: { connect: { id: b.id } } } });
+    const mfaAktiviertAm = new Date();
+    const rvs = await prisma.user.create({ data: { email: `${prefix}-rvs@test`, role: "RVS", mfaAktiviertAm } });
+    const adminA = await prisma.user.create({ data: { email: `${prefix}-a@test`, role: "ADMIN", mfaAktiviertAm, bezirke: { connect: { id: a.id } } } });
+    const adminB = await prisma.user.create({ data: { email: `${prefix}-b@test`, role: "ADMIN", mfaAktiviertAm, bezirke: { connect: { id: b.id } } } });
     const ref = await prisma.user.create({ data: { email: `${prefix}-ref@test`, role: "REFERENT", referent: { create: { vorname: "Ref", nachname: "A", bezirke: { connect: { id: a.id } } } } } });
     await anmelden(adminA);
     const fremd = await generiereReferentenRegistrierungslink({}, form({ bezirkId: b.id, maxNutzungen: 1 }));
@@ -80,16 +92,79 @@ const redirectErwartet = async (p) => { try { await p; assert.fail("Redirect erw
     await redirectErwartet(saveFortbildung(null, {}, ausschreibung(a.id, neu.referent.id)));
     const eventA = await prisma.fortbildung.findFirstOrThrow({ where: { titel: `${prefix}-Fortbildung`, bezirkId: a.id } });
     const refB = await prisma.referent.create({ data: { vorname: "Fremd", nachname: "B", email: `${prefix}-fremd@test`, bezirke: { connect: { id: b.id } } } });
-    assert.ok((await saveFortbildung(eventA.id, {}, ausschreibung(a.id, refB.id))).fehler?.referenten);
+    const fremdeZuordnung = ausschreibung(a.id, refB.id);
+    fremdeZuordnung.set("bearbeitungsstand", eventA.updatedAt.toISOString());
+    assert.ok((await saveFortbildung(eventA.id, {}, fremdeZuordnung)).fehler?.referenten);
+    await prisma.digCompKompetenz.create({ data: { code: kompetenzCode, titel: "Testkompetenz", sortOrder: 1 } });
+    const einreichung = ausschreibung(a.id, neu.referent.id);
+    einreichung.set("bearbeitungsstand", eventA.updatedAt.toISOString());
+    einreichung.set("status", "EINGEREICHT");
+    einreichung.set("fibsUrl", "https://fibs.example/anmeldung/test");
+    einreichung.set("fibsLehrgangsnummer", "TEST-123");
+    einreichung.set("niveaustufe", "NIVEAU_I_II");
+    einreichung.set("kompetenzen", kompetenzCode);
+    einreichung.set("rueckkehr", "/admin/fortbildungen?ansicht=entwuerfe&schuljahr=alle");
+    const einreichungsziel = await redirectErwartet(saveFortbildung(eventA.id, {}, einreichung));
+    assert.equal(einreichungsziel.pathname, `/admin/fortbildungen/${eventA.id}`);
+    assert.ok(einreichungsziel.searchParams.get("gespeichert"));
+    const nachEinreichung = new URL(einreichungsziel.searchParams.get("zurueck"), "https://intern.invalid");
+    assert.equal(nachEinreichung.pathname, "/admin/fortbildungen");
+    assert.deepEqual(Object.fromEntries(nachEinreichung.searchParams), {
+      ansicht: "eingereicht", bezirk: a.id, schuljahr: "2026/2027",
+    });
+    const eingereicht = await prisma.fortbildung.findUniqueOrThrow({ where: { id: eventA.id } });
+    assert.equal(eingereicht.status, "EINGEREICHT");
+    assert.equal(eingereicht.fibsUrl, einreichung.get("fibsUrl"));
+    assert.equal(eingereicht.fibsLehrgangsnummer, einreichung.get("fibsLehrgangsnummer"));
+    assert.equal(eingereicht.inFibs, false);
+    assert.ok(eingereicht.eingereichtAm);
+    const alterEntwurf = ausschreibung(a.id, neu.referent.id);
+    alterEntwurf.set("bearbeitungsstand", eventA.updatedAt.toISOString());
+    assert.match((await saveFortbildung(eventA.id, {}, alterEntwurf)).fehler?._ ?? "", /inzwischen geändert/);
+    einreichung.set("bearbeitungsstand", eingereicht.updatedAt.toISOString());
+    einreichung.delete("status");
+    assert.ok((await saveFortbildung(eventA.id, {}, einreichung)).fehler?.status);
+    assert.equal((await prisma.fortbildung.findUniqueOrThrow({ where: { id: eventA.id } })).status, "EINGEREICHT");
+    const fremdErstellterEntwurf = await prisma.fortbildung.update({
+      where: { id: eventA.id },
+      data: { createdById: adminA.id, status: "ENTWURF", eingereichtAm: null },
+    });
+    const ohneEigeneZuordnung = ausschreibung(a.id, neu.referent.id);
+    ohneEigeneZuordnung.delete("referenten");
+    ohneEigeneZuordnung.set("bearbeitungsstand", fremdErstellterEntwurf.updatedAt.toISOString());
+    const listenZiel = await redirectErwartet(saveFortbildung(eventA.id, {}, ohneEigeneZuordnung));
+    assert.equal(listenZiel.pathname, "/admin/fortbildungen");
+    assert.deepEqual(Object.fromEntries(listenZiel.searchParams), {
+      zuordnung: "beendet", bezirk: a.id, schuljahr: "2026/2027",
+    });
+    assert.equal(await prisma.fortbildungReferent.count({ where: { fortbildungId: eventA.id, referentId: neu.referent.id } }), 0);
+    assert.ok((await saveFortbildung(eventA.id, {}, ohneEigeneZuordnung)).fehler?._, "Zugriff endet mit der Zuordnung");
+    await prisma.fortbildung.update({ where: { id: eventA.id }, data: { createdById: neu.id, status: "EINGEREICHT" } });
     await anmelden(adminB);
     assert.ok((await saveFortbildung(eventA.id, {}, ausschreibung(b.id, refB.id))).fehler?._);
     assert.equal(await duplizieren(eventA.id), undefined);
     await assert.rejects(() => loescheFortbildung(eventA.id));
-    await prisma.fortbildung.update({ where: { id: eventA.id }, data: { status: "EINGEREICHT" } });
     await freigeben(eventA.id);
     assert.ok((await zurueckweisen(eventA.id, {}, form({notiz:"Fremder Zugriff"}))).fehler?._);
     assert.equal((await prisma.fortbildung.findUniqueOrThrow({ where: { id: eventA.id } })).status, "EINGEREICHT");
-    await prisma.fortbildung.update({ where: { id: eventA.id }, data: { status: "VEROEFFENTLICHT" } });
+    await anmelden(adminA);
+    const notiz = "Bitte die Beschreibung ergänzen.";
+    assert.ok((await zurueckweisen(eventA.id, {}, form({ notiz }))).erfolg);
+    const zurueckgewiesen = await prisma.fortbildung.findUniqueOrThrow({ where: { id: eventA.id } });
+    assert.equal(zurueckgewiesen.status, "ENTWURF");
+    assert.equal(zurueckgewiesen.freigabeNotiz, notiz);
+    assert.equal(zurueckgewiesen.eingereichtAm, null);
+    await anmelden(neu);
+    einreichung.set("status", "EINGEREICHT");
+    einreichung.set("bearbeitungsstand", zurueckgewiesen.updatedAt.toISOString());
+    await redirectErwartet(saveFortbildung(eventA.id, {}, einreichung));
+    await anmelden(adminA);
+    await freigeben(eventA.id);
+    const veroeffentlicht = await prisma.fortbildung.findUniqueOrThrow({ where: { id: eventA.id } });
+    assert.equal(veroeffentlicht.status, "VEROEFFENTLICHT");
+    assert.equal(veroeffentlicht.freigegebenVonId, adminA.id);
+    assert.equal(veroeffentlicht.freigabeNotiz, null);
+    await anmelden(adminB);
     await fibsStatusSetzen(eventA.id, true);
     await setzeSchilfFibsNachtrag(eventA.id, true);
     await setzeTeilnahmebestaetigungsVersand(eventA.id, "REFERENTEN", true);

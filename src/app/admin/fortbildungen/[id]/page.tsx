@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  CheckCircle2,
+  Clock3,
+  MapPin,
   ChevronLeft,
   Copy,
   ExternalLink,
@@ -21,21 +22,36 @@ import {
   STATUS_OEFFENTLICH,
   STATUS_FUER_REFERENTEN,
   darfFreigeben,
+  organisationsformLabel,
   type FortbildungStatus,
 } from "@/constants/fortbildung";
-import { formatDatumZeit } from "@/lib/datetime";
-import { FibsKennzeichen, StatusKennzeichen } from "@/components/admin/Kennzeichen";
-import { FibsSchalter } from "@/components/admin/FibsSchalter";
+import { formatDatumZeit, formatZeitraum } from "@/lib/datetime";
+import { StatusKennzeichen } from "@/components/admin/Kennzeichen";
+import { Freigabestand } from "@/components/admin/Freigabestand";
+import { FibsSchalter, type FibsEintrag } from "@/components/admin/FibsSchalter";
 import { FreigabeLeiste } from "@/components/admin/FreigabeLeiste";
 import { Aenderungsverlauf } from "@/components/admin/Aenderungsverlauf";
 import { DauerKorrektur } from "@/components/admin/DauerKorrektur";
 import { ZeitAenderungsHinweis } from "@/components/admin/ZeitAenderungsHinweis";
-import { erlaubteAdminRueckkehr } from "@/lib/adminNavigation";
+import { aktivesMenueziel, einreichungenUrl, erlaubteAdminRueckkehr } from "@/lib/adminNavigation";
+import { schuljahrBezeichnung } from "@/lib/schuljahr";
 import type { SuchParameter } from "@/lib/filter";
 import { TeilnahmebescheinigungDruck } from "@/components/admin/TeilnahmebescheinigungDruck";
 import { istBescheinigungVerfuegbar } from "@/lib/teilnahmebescheinigung";
 
 export const metadata = { title: "Fortbildung bearbeiten" };
+
+const RUECKTITEL: Record<string, string> = {
+  "/admin": "Zur Übersicht",
+  "/admin/freigaben": "Zur Freigabeliste",
+  "/admin/fortbildungen?ansicht=eingereicht": "Zu den eingereichten Fortbildungen",
+  "/admin/fortbildungen?ansicht=entwuerfe": "Zu den Entwürfen",
+  "/admin/fortbildungen?ansicht=fibs": "Zu den offenen FIBS-Ausschreibungen",
+  "/admin/nachbereitung": "Zur Nachbereitung",
+  "/admin/kalender": "Zum Kalender",
+  "/admin/katalog": "Zum Katalog",
+  "/admin/auswertung": "Zur Auswertung",
+};
 
 export default async function FortbildungBearbeitenPage({
   params,
@@ -62,6 +78,7 @@ export default async function FortbildungBearbeitenPage({
         referenten: { select: { referentId: true } },
         fibsEingetragenVon: { select: { name: true, email: true } },
         freigegebenVon: { select: { name: true, email: true } },
+        veranstaltungsort: { select: { name: true } },
       },
     }),
     ladeFormularDaten(user),
@@ -73,56 +90,162 @@ export default async function FortbildungBearbeitenPage({
     fortbildung.status as FortbildungStatus,
   );
   const freigabeberechtigt = darfFreigeben(user.role);
+  const wartetAufFreigabe = fortbildung.status === "EINGEREICHT";
+  const einreichungsliste = einreichungenUrl(user.role, {
+    bezirk: fortbildung.bezirkId,
+    schuljahr: schuljahrBezeichnung(fortbildung.schuljahr),
+  });
+  const zurListe = rueckkehrUrl ?? (wartetAufFreigabe ? einreichungsliste : "/admin/fortbildungen");
+  const rueckziel = new URL(zurListe, "https://intern.invalid");
+  const rueckbereich = rueckziel.pathname === "/admin/fortbildungen"
+    ? aktivesMenueziel(rueckziel.pathname, rueckziel.searchParams, user.role)
+    : rueckziel.pathname;
   const darfInhaltBearbeiten =
     freigabeberechtigt ||
     STATUS_FUER_REFERENTEN.includes(fortbildung.status as never);
 
+  const fibsEintrag: FibsEintrag = {
+    id,
+    status: fortbildung.status,
+    organisationsform: fortbildung.organisationsform,
+    fibsUrl: fortbildung.fibsUrl,
+    inFibs: fortbildung.inFibs,
+    darfBestaetigen: freigabeberechtigt,
+    bescheinigungenVersandt: Boolean(fortbildung.teilnahmebestaetigungenReferentenVersandtAm || fortbildung.teilnahmebestaetigungenTeilnehmendeVersandtAm),
+    eingetragenAm: freigabeberechtigt ? fortbildung.fibsEingetragenAm : null,
+    eingetragenVon: freigabeberechtigt
+      ? fortbildung.fibsEingetragenVon?.name ?? fortbildung.fibsEingetragenVon?.email ?? null
+      : null,
+  };
+  const freigabeHinweis = (fortbildung.freigabeNotiz || wartetAufFreigabe) && (
+    <div className="space-y-3">
+      {fortbildung.freigabeNotiz ? (
+        <div className="rounded-xl bg-ferien-weich px-4 py-3 text-sm text-ferien">
+          <p className="flex items-start gap-2 font-medium">
+            <Undo2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+            Von der Administration zurückgewiesen
+          </p>
+          <p className="mt-1 pl-6 text-pretty">{fortbildung.freigabeNotiz}</p>
+        </div>
+      ) : null}
+
+      {wartetAufFreigabe ? (
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm font-medium">Zur Freigabe eingereicht</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {fortbildung.eingereichtAm
+              ? `Eingereicht am ${formatDatumZeit(fortbildung.eingereichtAm)}.`
+              : ""}{" "}
+            Die Administration prüft die Ausschreibung vor der Veröffentlichung.
+          </p>
+          {freigabeberechtigt ? (
+            <FreigabeLeiste id={fortbildung.id} titel={fortbildung.titel} lehrgangsnummer={fortbildung.fibsLehrgangsnummer} />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-4xl">
       <Link
-        href={rueckkehrUrl ?? "/admin/fortbildungen"}
+        href={zurListe}
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ChevronLeft className="size-4" aria-hidden />
-        Zurück zur Liste
+        {RUECKTITEL[rueckbereich] ?? "Zu allen Fortbildungen"}
       </Link>
 
-      {gespeichert ? (
-        <p className="mb-6 flex items-center gap-2 bg-primary/10 px-4 py-3 text-sm text-primary">
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-          Die Fortbildung wurde gespeichert.
-        </p>
-      ) : null}
-
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Fortbildung bearbeiten
+      <header className="mb-5">
+        <div className="min-w-0">
+          <p className="font-mono text-xs font-medium tracking-wide text-primary">
+            {organisationsformLabel(fortbildung.organisationsform)} · Schuljahr {schuljahrBezeichnung(fortbildung.schuljahr)}
+          </p>
+          <h1 className="mt-1 mb-3 text-2xl leading-tight font-semibold tracking-tight break-words sm:text-4xl">
+            {fortbildung.titel}
           </h1>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 className="size-4 shrink-0" aria-hidden />
+              {formatZeitraum(fortbildung.beginn, fortbildung.ende)}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="size-4 shrink-0" aria-hidden />
+              {fortbildung.veranstaltungsort.name}
+            </span>
+          </div>
+        </div>
+      </header>
+      <Freigabestand status={fortbildung.status} createdAt={fortbildung.createdAt}
+        eingereichtAm={fortbildung.eingereichtAm} freigegebenAm={fortbildung.freigegebenAm} />
 
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <StatusKennzeichen status={fortbildung.status} />
-            <FibsKennzeichen
-              inFibs={fortbildung.inFibs}
-              lehrgangsnummer={fortbildung.fibsLehrgangsnummer}
-              organisationsform={fortbildung.organisationsform}
+      {darfInhaltBearbeiten ? (
+        <FortbildungForm
+          key={`${id}:${gespeichert ?? ""}`}
+          {...daten}
+          darfVeroeffentlichen={freigabeberechtigt}
+          rueckkehrUrl={zurListe}
+          fibsEintrag={fibsEintrag}
+          speichermeldung={gespeichert ? (wartetAufFreigabe ? "Gespeichert · wartet auf Freigabe" : "Änderungen gespeichert") : undefined}
+          freigabeHinweis={freigabeHinweis}
+          zugriffUeberReferentId={
+            user.role === "REFERENT" && fortbildung.createdById !== user.id
+              ? user.referentId ?? undefined
+              : undefined
+          }
+          fortbildung={{
+            id: fortbildung.id,
+            bearbeitungsstand: fortbildung.updatedAt.toISOString(),
+            bezirkId: fortbildung.bezirkId,
+            titel: fortbildung.titel,
+            kurztitel: fortbildung.kurztitel,
+            beschreibungHtml: fortbildung.beschreibungHtml,
+            organisationsform: fortbildung.organisationsform,
+            maxTn: fortbildung.maxTn,
+            format: fortbildung.format,
+            beginn: fortbildung.beginn,
+            ende: fortbildung.ende,
+            veranstaltungsortId: fortbildung.veranstaltungsortId,
+            schularten: fortbildung.schularten,
+            fach: fortbildung.fach,
+            niveaustufe: fortbildung.niveaustufe,
+            fibsLehrgangsnummer: fortbildung.fibsLehrgangsnummer,
+            fibsUrl: fortbildung.fibsUrl,
+            status: fortbildung.status,
+            kompetenzCodes: fortbildung.kompetenzen.map((k) => k.kompetenzCode),
+            // Pflicht-Schlagworte zeigt das Formular selbst an, sie kommen nicht
+            // in die frei bearbeitbare Liste.
+            schlagwortNamen: fortbildung.schlagworte
+              .filter((s) => !daten.bezirke.find((b) => b.id === fortbildung.bezirkId)?.pflichtSchlagworte.some((name) => name.toLocaleLowerCase("de-DE") === s.schlagwort.name.toLocaleLowerCase("de-DE")))
+              .map((s) => s.schlagwort.name),
+            referentIds: fortbildung.referenten.map((r) => r.referentId),
+          }}
+        />
+      ) : (
+        <div className="space-y-3">
+          <StatusKennzeichen status={fortbildung.status} />
+          <FibsSchalter {...fibsEintrag} />
+          {freigabeHinweis}
+          <div className="border-l-4 border-primary bg-primary/5 px-5 py-4">
+            <p className="font-medium">Von der Administration freigegeben</p>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Veröffentlichte oder archivierte Ausschreibungen können nur noch
+              von der Administration vollständig geändert werden. Nach dem Termin
+              können Sie unten die tatsächliche Dauer korrigieren. Die tatsächliche
+              Teilnehmerzahl können Sie bei eigenen SchiLf weiterhin unter
+              Nachbereitung melden.
+            </p>
+            <Button
+              className="mt-4"
+              nativeButton={false}
+              variant="outline"
+              render={<Link href={rueckkehrUrl?.startsWith("/admin/nachbereitung") ? rueckkehrUrl : "/admin/nachbereitung"}>Zur Nachbereitung</Link>}
             />
           </div>
-
-          <p className="mt-2 text-sm text-muted-foreground">
-            {fortbildung.quelle === "FIBS_IMPORT"
-              ? "Aus FIBS importiert. Änderungen hier werden von einem erneuten Import nicht überschrieben."
-              : "Manuell erfasst."}
-            {fortbildung.freigegebenAm
-              ? ` Freigegeben am ${formatDatumZeit(fortbildung.freigegebenAm)}${
-                  fortbildung.freigegebenVon
-                    ? ` von ${fortbildung.freigegebenVon.name ?? fortbildung.freigegebenVon.email}`
-                    : ""
-                }.`
-              : ""}
-          </p>
         </div>
+      )}
 
+      <section aria-label="Weitere Aktionen zur Fortbildung" className="my-6 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           {istOeffentlich ? (
             <Button nativeButton={false}
@@ -163,51 +286,19 @@ export default async function FortbildungBearbeitenPage({
             <LoeschenKnopf id={fortbildung.id} titel={fortbildung.titel} />
           ) : null}
         </div>
-      </div>
-
-      {fortbildung.freigabeNotiz ? (
-        <div className="mb-6 bg-ferien-weich px-4 py-3 text-sm text-ferien">
-          <p className="flex items-start gap-2 font-medium">
-            <Undo2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Von der Administration zurückgewiesen
-          </p>
-          <p className="mt-1 pl-6 text-pretty">{fortbildung.freigabeNotiz}</p>
-        </div>
-      ) : null}
-
-      {freigabeberechtigt && fortbildung.status === "EINGEREICHT" ? (
-        <div className="mb-6 border bg-card p-5">
-          <p className="text-sm font-medium">Zur Freigabe eingereicht</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {fortbildung.eingereichtAm
-              ? `Eingereicht am ${formatDatumZeit(fortbildung.eingereichtAm)}.`
-              : ""}{" "}
-            Nach der Freigabe erscheint die Fortbildung im Frontend.
-          </p>
-          <FreigabeLeiste
-            id={fortbildung.id}
-            titel={fortbildung.titel}
-            lehrgangsnummer={fortbildung.fibsLehrgangsnummer}
-          />
-        </div>
-      ) : null}
-
-      {freigabeberechtigt ? (
-        <div className="mb-6">
-          <FibsSchalter
-            id={fortbildung.id}
-            inFibs={fortbildung.inFibs}
-            lehrgangsnummer={fortbildung.fibsLehrgangsnummer}
-            organisationsform={fortbildung.organisationsform}
-            eingetragenAm={fortbildung.fibsEingetragenAm}
-            eingetragenVon={
-              fortbildung.fibsEingetragenVon?.name ??
-              fortbildung.fibsEingetragenVon?.email ??
-              null
-            }
-          />
-        </div>
-      ) : null}
+        <p className="text-sm text-muted-foreground">
+          {fortbildung.quelle === "FIBS_IMPORT"
+            ? "Aus FIBS importiert. Änderungen hier werden von einem erneuten Import nicht überschrieben."
+            : "Manuell erfasst."}
+          {fortbildung.freigegebenAm
+            ? ` Freigegeben am ${formatDatumZeit(fortbildung.freigegebenAm)}${
+                fortbildung.freigegebenVon
+                  ? ` von ${fortbildung.freigegebenVon.name ?? fortbildung.freigegebenVon.email}`
+                  : ""
+              }.`
+            : ""}
+        </p>
+      </section>
 
       {freigabeberechtigt && fortbildung.dauerKorrigiertAm ? (
         <div className="mb-6"><ZeitAenderungsHinweis fortbildung={fortbildung} /></div>
@@ -226,57 +317,6 @@ export default async function FortbildungBearbeitenPage({
           <TeilnahmebescheinigungDruck id={id} vorgeschlageneAnzahl={fortbildung.tnTatsaechlich ?? fortbildung.maxTn} />
         </div>
       ) : null}
-
-      {darfInhaltBearbeiten ? (
-        <FortbildungForm
-          {...daten}
-          darfVeroeffentlichen={freigabeberechtigt}
-          rueckkehrUrl={rueckkehrUrl ?? undefined}
-          fortbildung={{
-          id: fortbildung.id,
-          bezirkId: fortbildung.bezirkId,
-          titel: fortbildung.titel,
-          kurztitel: fortbildung.kurztitel,
-          beschreibungHtml: fortbildung.beschreibungHtml,
-          organisationsform: fortbildung.organisationsform,
-          maxTn: fortbildung.maxTn,
-          format: fortbildung.format,
-          beginn: fortbildung.beginn,
-          ende: fortbildung.ende,
-          veranstaltungsortId: fortbildung.veranstaltungsortId,
-          schularten: fortbildung.schularten,
-          fach: fortbildung.fach,
-          niveaustufe: fortbildung.niveaustufe,
-          fibsLehrgangsnummer: fortbildung.fibsLehrgangsnummer,
-          fibsUrl: fortbildung.fibsUrl,
-          status: fortbildung.status,
-          kompetenzCodes: fortbildung.kompetenzen.map((k) => k.kompetenzCode),
-          // Pflicht-Schlagworte zeigt das Formular selbst an, sie kommen nicht
-          // in die frei bearbeitbare Liste.
-          schlagwortNamen: fortbildung.schlagworte
-            .filter((s) => !daten.bezirke.find((b) => b.id === fortbildung.bezirkId)?.pflichtSchlagworte.some((name) => name.toLocaleLowerCase("de-DE") === s.schlagwort.name.toLocaleLowerCase("de-DE")))
-            .map((s) => s.schlagwort.name),
-          referentIds: fortbildung.referenten.map((r) => r.referentId),
-          }}
-        />
-      ) : (
-        <div className="border-l-4 border-primary bg-primary/5 px-5 py-4">
-          <p className="font-medium">Von der Administration freigegeben</p>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Veröffentlichte oder archivierte Ausschreibungen können nur noch
-            von der Administration vollständig geändert werden. Nach dem Termin
-            können Sie oben die tatsächliche Dauer korrigieren. Die tatsächliche
-            Teilnehmerzahl können Sie bei eigenen SchiLf weiterhin unter
-            Nachbereitung melden.
-          </p>
-          <Button
-            className="mt-4"
-            nativeButton={false}
-            variant="outline"
-            render={<Link href={rueckkehrUrl?.startsWith("/admin/nachbereitung") ? rueckkehrUrl : "/admin/nachbereitung"}>Zur Nachbereitung</Link>}
-          />
-        </div>
-      )}
 
       <section className="mt-12 border-t pt-6">
         <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">

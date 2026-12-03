@@ -6,89 +6,67 @@ import { Globe2 } from "lucide-react";
 import { fibsStatusSetzen } from "@/actions/freigabe";
 import { formatDatumZeit } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
-import { FibsKennzeichen } from "./Kennzeichen";
 
-/**
- * Schaltet die Markierung „in FIBS ausgeschrieben".
- *
- * Eigener Vorgang statt eines Formularfeldes: Der Eintrag in FIBS passiert
- * außerhalb dieser Anwendung, oft Tage nach dem Anlegen — und dann will
- * niemand das ganze Formular durchklicken, nur um ein Häkchen zu setzen.
- */
-export function FibsSchalter({
-  id,
-  inFibs,
-  lehrgangsnummer,
-  organisationsform,
-  eingetragenAm,
-  eingetragenVon,
-}: {
+export interface FibsEintrag {
   id: string;
+  status: string;
   inFibs: boolean;
-  lehrgangsnummer?: string | null;
-  organisationsform?: string | null;
-  eingetragenAm?: Date | null;
-  eingetragenVon?: string | null;
-}) {
-  const istSchilf = organisationsform === "SCHILF";
+  organisationsform: string;
+  fibsUrl: string | null;
+  darfBestaetigen: boolean;
+  bescheinigungenVersandt: boolean;
+  eingetragenAm: Date | null;
+  eingetragenVon: string | null;
+}
 
+function eintragsHinweis(eintrag: FibsEintrag) {
+  const istSchilf = eintrag.organisationsform === "SCHILF";
+  if (eintrag.inFibs) {
+    const wann = eintrag.eingetragenAm ? ` am ${formatDatumZeit(eintrag.eingetragenAm)}` : "";
+    const wer = eintrag.eingetragenVon ? ` von ${eintrag.eingetragenVon}` : "";
+    const linkFehlt = !istSchilf && !eintrag.fibsUrl && eintrag.status === "VEROEFFENTLICHT";
+    return `Eintrag bestätigt${wann}${wer}.${linkFehlt ? " Der Anmeldelink fehlt noch." : ""}`;
+  }
+  if (eintrag.status === "ENTWURF" || eintrag.status === "EINGEREICHT") {
+    return "Nach der Veröffentlichung kann die Administration den Eintrag in FIBS bestätigen.";
+  }
+  if (eintrag.status !== "VEROEFFENTLICHT") return "Für diese Fortbildung ist kein FIBS-Eintrag bestätigt.";
+  if (istSchilf) return "Der FIBS-Nachtrag für diese SchiLf ist noch offen. Er erfolgt üblicherweise nach dem Termin.";
+  return eintrag.fibsUrl
+    ? "Der Anmeldelink ist hinterlegt. Die Bestätigung des Eintrags in FIBS steht noch aus."
+    : "Der Eintrag in FIBS ist noch offen.";
+}
+
+export function FibsSchalter({ aenderungenOffen = false, ...eintrag }: FibsEintrag & { aenderungenOffen?: boolean }) {
+  const umschaltbar = eintrag.darfBestaetigen && eintrag.status === "VEROEFFENTLICHT" &&
+    (!eintrag.inFibs || !eintrag.bescheinigungenVersandt);
   return (
-    <div className="border bg-card p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="flex items-center gap-2 font-medium">
-            <Globe2 className="size-4 text-muted-foreground" aria-hidden />
-            FIBS-Eintrag
-          </p>
-
-          <div className="mt-2">
-            <FibsKennzeichen
-              inFibs={inFibs}
-              lehrgangsnummer={lehrgangsnummer}
-              organisationsform={organisationsform}
-              ausfuehrlich
-            />
-          </div>
-
-          <p className="mt-2 max-w-md text-sm text-muted-foreground text-pretty">
-            {inFibs ? (
-              <>
-                {istSchilf
-                  ? "Als in FIBS erfasst markiert"
-                  : "Als in FIBS ausgeschrieben markiert"}
-                {eingetragenAm ? ` am ${formatDatumZeit(eingetragenAm)}` : ""}
-                {eingetragenVon ? ` von ${eingetragenVon}` : ""}.
-              </>
-            ) : (
-              <>
-                {istSchilf
-                  ? "SchiLf wird üblicherweise erst nach dem Termin in FIBS vermerkt. Der Nachtrag gehört deshalb zur Nachbereitung."
-                  : "Diese Fortbildung ist noch nicht in FIBS ausgeschrieben. Lehrkräfte können sich also noch nicht verbindlich anmelden."}
-              </>
-            )}
-          </p>
-        </div>
-
-        <form action={fibsStatusSetzen.bind(null, id, !inFibs)}>
-          <Schalter inFibs={inFibs} istSchilf={istSchilf} />
-        </form>
+    <section aria-label="Bestätigung des FIBS-Eintrags" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-4 pt-1">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-primary">
+        <Globe2 className="size-5" aria-hidden />
+      </span>
+      <div className="min-w-[10rem] flex-1">
+        <h2 className="font-semibold">FIBS-Eintrag</h2>
+        <p role="status" className="mt-0.5 text-sm text-muted-foreground">
+          {umschaltbar && aenderungenOffen
+            ? "Speichern Sie die Änderungen, bevor Sie den FIBS-Eintrag bearbeiten."
+            : eintragsHinweis(eintrag)}
+        </p>
       </div>
-    </div>
+      {umschaltbar && (
+        <form action={fibsStatusSetzen.bind(null, eintrag.id, !eintrag.inFibs)}>
+          <Schalter inFibs={eintrag.inFibs} gesperrt={aenderungenOffen} />
+        </form>
+      )}
+    </section>
   );
 }
 
-function Schalter({ inFibs, istSchilf }: { inFibs: boolean; istSchilf: boolean }) {
+function Schalter({ inFibs, gesperrt }: { inFibs: boolean; gesperrt: boolean }) {
   const { pending } = useFormStatus();
-
   return (
-    <Button type="submit" variant={inFibs ? "outline" : "default"} disabled={pending}>
-      {pending
-        ? "Wird gespeichert …"
-        : inFibs
-          ? "Markierung zurücknehmen"
-          : istSchilf
-            ? "In FIBS erfasst"
-            : "In FIBS eingetragen"}
+    <Button type="submit" variant="outline" disabled={gesperrt || pending}>
+      {pending ? "Wird gespeichert …" : inFibs ? "Bestätigung zurücknehmen" : "Eintrag bestätigen"}
     </Button>
   );
 }

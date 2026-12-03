@@ -10,9 +10,30 @@ export type FortbildungsAufgaben = {
   alle: number;
   entwuerfe: number;
   freigaben: number;
+  weitereEinreichungen: number;
   fibs: number;
   nachbereitung: number;
 };
+
+/** Wartende Einreichungen innerhalb und außerhalb der aktuellen Filterauswahl. */
+export async function zaehleEinreichungen(user: SessionUser, bezirk: string | undefined, schuljahr: string) {
+  const gruppen = await prisma.fortbildung.groupBy({
+    by: ["bezirkId", "schuljahr"],
+    where: { AND: [fortbildungScope(user), { status: "EINGEREICHT" }] },
+    _count: { _all: true },
+  });
+  const jahr = parseSchuljahr(schuljahr);
+  let ausgewaehlt = 0;
+  let weitere = 0;
+  for (const gruppe of gruppen) {
+    if ((!bezirk || gruppe.bezirkId === bezirk) && (jahr === null || gruppe.schuljahr === jahr)) {
+      ausgewaehlt += gruppe._count._all;
+    } else {
+      weitere += gruppe._count._all;
+    }
+  }
+  return { ausgewaehlt, weitere };
+}
 
 /**
  * Zählt die Arbeitsvorräte der Fortbildungsnavigation.
@@ -37,12 +58,10 @@ export async function ladeFortbildungsAufgaben(
     ? scope
     : { AND: [scope, { organisationsform: "SCHILF" }] };
 
-  const [alle, entwuerfe, freigaben, fibs, nachbereitung] = await Promise.all([
+  const [alle, entwuerfe, einreichungen, fibs, nachbereitung] = await Promise.all([
     prisma.fortbildung.count({ where: basis }),
     prisma.fortbildung.count({ where: { AND: [basis, { status: "ENTWURF" }] } }),
-    istAdmin
-      ? prisma.fortbildung.count({ where: { AND: [basis, { status: "EINGEREICHT" }] } })
-      : Promise.resolve(0),
+    zaehleEinreichungen(user, filter.bezirk, schuljahr),
     istAdmin
       ? prisma.fortbildung.count({
           where: {
@@ -79,5 +98,5 @@ export async function ladeFortbildungsAufgaben(
     }),
   ]);
 
-  return { alle, entwuerfe, freigaben, fibs, nachbereitung };
+  return { alle, entwuerfe, freigaben: einreichungen.ausgewaehlt, weitereEinreichungen: einreichungen.weitere, fibs, nachbereitung };
 }

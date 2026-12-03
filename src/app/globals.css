@@ -72,14 +72,14 @@
   --ring: #2589c7;
   --radius: 0.625rem;
 
-  --sidebar: #ffffff;
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --sidebar: #153641;
+  --sidebar-foreground: #f0f8f6;
+  --sidebar-primary: #b6d2d7;
+  --sidebar-primary-foreground: var(--sidebar);
+  --sidebar-accent: #2d5661;
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-border: #35545d;
+  --sidebar-ring: #91d6eb;
 
   /* Fachliche Farbzuordnungen: bewusst unabhängig vom Oberflächendesign. */
   --schilf: oklch(0.38 0.11 258);
@@ -113,14 +113,14 @@
   --border: rgb(255 255 255 / 14%);
   --input: rgb(255 255 255 / 20%);
   --ring: #76c6f3;
-  --sidebar: #1c252d;
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --sidebar: #102932;
+  --sidebar-foreground: #eff9f7;
+  --sidebar-primary: #adcad1;
+  --sidebar-primary-foreground: var(--sidebar);
+  --sidebar-accent: #2c535f;
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-border: #304951;
+  --sidebar-ring: #91d6eb;
   --schilf: oklch(0.72 0.12 255);
   --schilf-weich: oklch(0.29 0.05 258);
   --regional: oklch(0.68 0.16 32);
@@ -131,6 +131,27 @@
   --ferien-weich: oklch(0.29 0.05 80);
   --feiertag: oklch(0.68 0.16 30);
   --feiertag-weich: oklch(0.29 0.05 30);
+}
+
+.fortbildungsverwaltung {
+  --background: #f3f6f7;
+  --foreground: #192e36;
+  --primary: #116583;
+  --accent: #e2f0f3;
+  --accent-foreground: #15526a;
+  --muted-foreground: #526870;
+  --border: #d5dfe1;
+  --input: #99afb7;
+}
+.dark .fortbildungsverwaltung {
+  --background: #152027;
+  --foreground: #edf5f5;
+  --primary: #86cee7;
+  --accent: #243e46;
+  --accent-foreground: #c3e9f4;
+  --muted-foreground: #b1c6cd;
+  --border: #344951;
+  --input: #667e87;
 }
 
 @layer base {

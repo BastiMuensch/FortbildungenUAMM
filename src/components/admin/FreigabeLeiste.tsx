@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { Check, Pencil, Undo2 } from "lucide-react";
 
@@ -21,10 +22,12 @@ export function FreigabeLeiste({
   id,
   titel,
   lehrgangsnummer,
+  bearbeitenUrl,
 }: {
   id: string;
   titel: string;
   lehrgangsnummer?: string | null;
+  bearbeitenUrl?: string;
 }) {
   const [zurueckOffen, setZurueckOffen] = useState(false);
   const action = zurueckweisen.bind(null, id);
@@ -52,9 +55,9 @@ export function FreigabeLeiste({
               Der Text erscheint bei „{titel}“ als Hinweis, sobald die
               einreichende Person die Fortbildung wieder öffnet.
             </p>
-            {state.fehler?.notiz ? (
+            {state.fehler?.notiz || state.fehler?._ ? (
               <p role="alert" className="text-sm text-destructive">
-                {state.fehler.notiz}
+                {state.fehler.notiz ?? state.fehler._}
               </p>
             ) : null}
           </div>
@@ -85,16 +88,16 @@ export function FreigabeLeiste({
             Zurückweisen
           </Button>
 
-          <Button
+          {bearbeitenUrl ? <Button
             nativeButton={false}
             variant="ghost"
             render={
-              <a href={`/admin/fortbildungen/${id}`}>
+              <Link href={bearbeitenUrl}>
                 <Pencil className="size-4" aria-hidden />
                 Erst bearbeiten
-              </a>
+              </Link>
             }
-          />
+          /> : null}
 
           {lehrgangsnummer ? (
             <span className="ml-auto text-xs text-muted-foreground">

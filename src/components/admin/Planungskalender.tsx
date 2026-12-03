@@ -16,6 +16,8 @@ import {
 import { ferienStatus } from "@/lib/ferien";
 import { cn } from "@/lib/utils";
 
+type KalenderTermin = UmfeldTermin & { detailUrl: string };
+
 export function Planungskalender({
   jahr,
   monatsIndex,
@@ -24,11 +26,11 @@ export function Planungskalender({
 }: {
   jahr: number;
   monatsIndex: number;
-  termine: UmfeldTermin[];
+  termine: KalenderTermin[];
   darfAlleOeffnen: boolean;
 }) {
   const tage = rasterTage(jahr, monatsIndex);
-  const nachTag = new Map<string, UmfeldTermin[]>();
+  const nachTag = new Map<string, KalenderTermin[]>();
 
   for (const termin of termine) {
     for (const tag of tageZwischen(termin.beginn, termin.ende)) {
@@ -168,7 +170,7 @@ function KalenderTag({
   darfAlleOeffnen,
 }: {
   tag: RasterTag;
-  termine: UmfeldTermin[];
+  termine: KalenderTermin[];
   darfAlleOeffnen: boolean;
 }) {
   const status = ferienStatus(new Date(`${tag.iso}T12:00:00Z`));
@@ -237,7 +239,7 @@ function TerminChip({
   tagIso,
   darfAlleOeffnen,
 }: {
-  termin: UmfeldTermin;
+  termin: KalenderTermin;
   tagIso: string;
   darfAlleOeffnen: boolean;
 }) {
@@ -261,7 +263,7 @@ function TerminChip({
 
   return darfAlleOeffnen || termin.istEigener ? (
     <Link
-      href={`/admin/fortbildungen/${termin.id}`}
+      href={termin.detailUrl}
       title={`${termin.titel}${mehrtaegig ? " (mehrtägig)" : ""}`}
       className={cn(klassen, "transition-opacity hover:opacity-75")}
     >
@@ -281,7 +283,7 @@ function TerminDetails({
   termine,
   darfAlleOeffnen,
 }: {
-  termine: UmfeldTermin[];
+  termine: KalenderTermin[];
   darfAlleOeffnen: boolean;
 }) {
   if (termine.length === 0) return null;
@@ -319,7 +321,7 @@ function TerminDetails({
               <h3 className="mt-2 font-semibold">
                 {darfOeffnen ? (
                   <Link
-                    href={`/admin/fortbildungen/${termin.id}`}
+                    href={termin.detailUrl}
                     className="underline-offset-4 hover:underline"
                   >
                     {termin.titel}

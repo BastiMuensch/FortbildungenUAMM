@@ -58,9 +58,9 @@ export const SCHRITTE: Schritt[] = [
     pflichtfelder: ["referenten"],
   },
   {
-    id: "pruefen",
-    titel: "Prüfen",
-    hilfe: "Alle Angaben im Überblick, bevor gespeichert wird.",
+    id: "status-fibs",
+    titel: "Prüfen und speichern",
+    hilfe: "Wählen Sie den Fortbildungsstatus, ergänzen Sie bei Bedarf den FIBS-Link und prüfen Sie Ihre Angaben.",
     pflichtfelder: [],
   },
 ];

@@ -1,12 +1,14 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CheckCircle2, Clock, Globe, MapPin } from "lucide-react";
 
 import { prisma } from "@/lib/prisma";
-import { requireRole, fortbildungScope } from "@/lib/auth";
+import { ERFASSER, requireRole, fortbildungScope } from "@/lib/auth";
 import { aktuellesSchuljahr, formatDatumZeit, formatZeitraum } from "@/lib/datetime";
 import { parseSchuljahr, schuljahrWhere } from "@/lib/schuljahr";
 import { leseFilter, type SuchParameter } from "@/lib/filter";
 import {
+  darfFreigeben,
   formatLabel,
   niveaustufeLabel,
   organisationsformKurz,
@@ -14,7 +16,7 @@ import {
 } from "@/constants/fortbildung";
 import { FreigabeLeiste } from "@/components/admin/FreigabeLeiste";
 import { FortbildungsNavigation } from "@/components/admin/FortbildungsNavigation";
-import { adminBereichUrl } from "@/lib/adminNavigation";
+import { adminBereichUrl, einreichungenUrl } from "@/lib/adminNavigation";
 
 /**
  * Alle zur administrativen Prüfung eingereichten Fortbildungen.
@@ -31,7 +33,8 @@ export async function FreigabenBereich({
   eingebettet?: boolean;
   params?: SuchParameter;
 }) {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole(...ERFASSER);
+  if (!darfFreigeben(user.role)) redirect(einreichungenUrl(user.role, params));
   const schuljahrParam = Array.isArray(params.schuljahr) ? params.schuljahr[0] : params.schuljahr;
   const laufendes = aktuellesSchuljahr();
   const schuljahr = schuljahrParam === "alle" ? null : parseSchuljahr(schuljahrParam) ?? parseSchuljahr(laufendes)!;
@@ -65,7 +68,7 @@ export async function FreigabenBereich({
       },
       _count: { select: { kompetenzen: true } },
     },
-    });
+  });
 
   const einleitung = eingebettet
     ? "Zur Prüfung eingereichte Fortbildungen direkt bearbeiten."
@@ -110,9 +113,9 @@ export async function FreigabenBereich({
             className="mx-auto mb-3 size-7 text-muted-foreground/60"
             aria-hidden
           />
-          <p className="font-medium">Nichts zu tun.</p>
+          <p className="font-medium">Keine offenen Freigaben in dieser Auswahl.</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Derzeit wartet keine Fortbildung auf eine Freigabe.
+            Freigegebene Veranstaltungen finden Sie unter „Alle Fortbildungen“, zurückgegebene unter „Entwürfe“.
           </p>
         </div>
       ) : (
@@ -200,6 +203,7 @@ export async function FreigabenBereich({
                 id={f.id}
                 titel={f.titel}
                 lehrgangsnummer={f.fibsLehrgangsnummer}
+                bearbeitenUrl={`/admin/fortbildungen/${f.id}?zurueck=${encodeURIComponent(rueckkehrUrl)}`}
               />
             </article>
           ))}

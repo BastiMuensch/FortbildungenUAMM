@@ -61,7 +61,7 @@ export async function stoppeNamensfreigabe(
 ): Promise<FormularState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   } catch (fehler) {
     if (fehler instanceof AuthError) return { fehler: { _: fehler.message } };
     throw fehler;

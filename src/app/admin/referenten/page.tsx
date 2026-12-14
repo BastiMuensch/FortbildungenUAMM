@@ -3,12 +3,12 @@ import { bezirkScope, fortbildungScope, referentScope, requireRole } from "@/lib
 import { ladeBezirke } from "@/lib/bezirke";
 import { ReferentenVerwaltung } from "@/components/admin/ReferentenVerwaltung";
 import { ReferentenRegistrierungslink } from "@/components/admin/ReferentenRegistrierungslink";
-import { NAMENSFREIGABE_VERSION } from "@/constants/fortbildung";
+import { NAMENSFREIGABE_VERSION, istVerwaltungsRolle } from "@/constants/fortbildung";
 
 export const metadata = { title: "Referenten" };
 
 export default async function ReferentenPage() {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   const [referenten, bezirke] = await Promise.all([prisma.referent.findMany({
     where: referentScope(user),
@@ -63,8 +63,7 @@ export default async function ReferentenPage() {
           sie bei Bedarf portalweit stoppen, aber keine Zustimmung erteilen.
         </p>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-          Für bereits eingetragene Personen kann die Administration einen
-          einmaligen Zugangslink erzeugen. Neue Personen registrieren sich über
+          Für bereits eingetragene Personen erzeugen die Regierung und das Schulamt einen einmaligen Zugangslink. Ein Schulamt verwaltet so die Zugänge aller Personen, die ausschließlich dem eigenen Schulamt zugeordnet sind, ohne die Regierung einzuschalten. Neue Personen registrieren sich über
           den allgemeinen, zeitlich begrenzten Link unten selbst. Anschließend
           können sie eigene Fortbildungen anlegen, Teilnehmerzahlen für eigene
           SchiLf nachtragen und alle Termine im Planungskalender überblicken.
@@ -75,9 +74,10 @@ export default async function ReferentenPage() {
       <ReferentenVerwaltung
         referenten={zeilen}
         bezirke={bezirke}
-        darfLoeschen={user.role === "RVS" || user.role === "ADMIN"}
-        darfZugangVerwalten={user.role === "RVS"}
+        darfLoeschen={istVerwaltungsRolle(user.role)}
+        darfZugangVerwalten={user.role === "RVS" || user.role === "SCHULAMT"}
         darfZuAdministrationHochstufen={user.role === "RVS"}
+        istRegierung={user.role === "RVS"}
       />
     </div>
   );

@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import { AuthError, clearSessionCookie, requireRole, requireUser, setSessionCookie, signToken } from "@/lib/auth";
+import { AuthError, clearSessionCookie, requireRole, requireUser, setSessionCookie, signToken, type SessionUser } from "@/lib/auth";
 import { auditLog } from "@/lib/audit";
 import {
   erzeugeZugangstoken,
@@ -26,6 +26,27 @@ const PasswortSchema = z
 // ---------------------------------------------------------------------------
 // Zugang einrichten (durch die Administration)
 // ---------------------------------------------------------------------------
+
+const NUR_RVS_HINWEIS =
+  "Diese Person ist auch außerhalb Ihres Schulamts zugeordnet oder hat kein reines Referentenkonto. Den Zugang verwaltet in diesem Fall die Regierung von Schwaben.";
+
+/**
+ * Zugänge wirken kontoweit: Ein Einladungs- oder Reset-Link gibt die Kontrolle
+ * über das ganze Konto. Die RvS darf sie deshalb immer verwalten, ein Schulamt
+ * nur für Referentenkonten, deren sämtliche Bezirkszuordnungen im eigenen
+ * Schulamt liegen. So kann kein Schulamt ein Konto übernehmen, das auch für
+ * ein anderes Schulamt oder für die Verwaltung arbeitet.
+ */
+function darfZugangVerwalten(
+  admin: SessionUser,
+  referent: { bezirke: Array<{ id: string }>; user: { role: string } | null } | null,
+): boolean {
+  if (admin.role === "RVS") return true;
+  if (admin.role !== "SCHULAMT" || !referent) return false;
+  if (referent.user && referent.user.role !== "REFERENT") return false;
+  return referent.bezirke.length > 0 &&
+    referent.bezirke.every((bezirk) => admin.bezirkIds.includes(bezirk.id));
+}
 
 export interface EinladungState extends FormularState {
   /** Der erzeugte Link — wird einmalig angezeigt und muss kopiert werden. */
@@ -145,10 +166,10 @@ export async function richteZugangEin(
 ): Promise<EinladungState> {
   let admin;
   try {
-    // Zugangseinrichtung und Passwort-Reset sind kontoweit wirksam. Diese
-    // sensible Verwaltung bleibt daher bei der RvS, auch wenn ein Referent
-    // mehreren Bezirken zugeordnet ist.
-    admin = await requireRole("RVS");
+    // Zugangseinrichtung und Passwort-Reset sind kontoweit wirksam. Schulämter
+    // verwalten deshalb nur ausschließlich eigene Referenten, siehe
+    // darfZugangVerwalten(); BdBs nutzen weiter den Registrierungslink.
+    admin = await requireRole("RVS", "SCHULAMT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;
@@ -156,10 +177,15 @@ export async function richteZugangEin(
 
   const referent = await prisma.referent.findUnique({
     where: { id: referentId },
-    select: { id: true, vorname: true, nachname: true, email: true, userId: true },
+    select: {
+      id: true, vorname: true, nachname: true, email: true, userId: true,
+      bezirke: { select: { id: true } },
+      user: { select: { role: true } },
+    },
   });
 
   if (!referent) return { fehler: { _: "Diese Person gibt es nicht mehr." } };
+  if (!darfZugangVerwalten(admin, referent)) return { fehler: { _: NUR_RVS_HINWEIS } };
 
   if (!referent.email) {
     return {
@@ -230,7 +256,7 @@ export async function neuerZugangslink(
 ): Promise<EinladungState> {
   let admin;
   try {
-    admin = await requireRole("RVS");
+    admin = await requireRole("RVS", "SCHULAMT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;
@@ -238,9 +264,15 @@ export async function neuerZugangslink(
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, passwordHash: true },
+    select: {
+      id: true, email: true, passwordHash: true, role: true,
+      referent: { select: { bezirke: { select: { id: true } } } },
+    },
   });
   if (!user) return { fehler: { _: "Dieses Konto gibt es nicht mehr." } };
+  if (!darfZugangVerwalten(admin, user.referent ? { ...user.referent, user } : null)) {
+    return { fehler: { _: NUR_RVS_HINWEIS } };
+  }
 
   const zweck: Zweck = user.passwordHash ? "PASSWORT_RESET" : "EINLADUNG";
   const { token, gueltigBis } = await erzeugeZugangstoken(user.id, zweck);
@@ -266,7 +298,16 @@ export async function neuerZugangslink(
 
 /** Nimmt einer Person den Zugang, ohne den Referenteneintrag zu löschen. */
 export async function zugangEntziehen(userId: string): Promise<void> {
-  const admin = await requireRole("RVS");
+  const admin = await requireRole("RVS", "SCHULAMT");
+  if (admin.role !== "RVS") {
+    const ziel = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, referent: { select: { bezirke: { select: { id: true } } } } },
+    });
+    if (!ziel || !darfZugangVerwalten(admin, ziel.referent ? { ...ziel.referent, user: ziel } : null)) {
+      throw new AuthError(NUR_RVS_HINWEIS);
+    }
+  }
 
   await prisma.$transaction([
     prisma.zugangstoken.deleteMany({ where: { userId } }),

@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { prisma } from "@/lib/prisma";
 import { bildeSlug } from "@/lib/queries";
-import { schlagwortSchluessel } from "@/lib/schlagwort";
+import { normalisiereSchlagwort, schlagwortSchluessel } from "@/lib/schlagwort";
 import { istSchuljahrAbgelaufen, schuljahrFuerDatum } from "@/lib/schuljahr";
 
 import { basisUrl, holeSuchergebnis, importAktiv } from "./client";
@@ -18,7 +18,8 @@ import type {
   FibsVorschauZeile,
 } from "./types";
 
-const MAX_TREFFER = 100;
+/** Reicht für den Jahresbestand eines Schulamts in einem Lauf. */
+const MAX_TREFFER = 300;
 
 /** Reine Schutzregel, damit Vorschau und schreibender Import gleich entscheiden. */
 export function darfImportSchreiben(
@@ -43,6 +44,9 @@ export function darfImportSchreiben(
  *   - Ein bestehender Datensatz mit `quelle = MANUELL` wird NIE überschrieben.
  *     Was die Redaktion von Hand gepflegt hat, gewinnt immer.
  *   - Importierte Einträge landen als ENTWURF, nicht direkt im Frontend.
+ *   - Das Schlagwort, über das ein Lehrgang gefunden wurde, wird ihm
+ *     angehängt. Darüber ordnet die Schulamtsstatistik ihn seiner Zeile zu
+ *     (StatistikSchlagwort des Bezirks).
  */
 export async function runFibsImport(
   optionen: FibsImportOptionen,
@@ -80,7 +84,7 @@ export async function runFibsImport(
     let aktualisiert = 0;
     let uebersprungen = 0;
 
-    for (const eintrag of roh) {
+    for (const { lehrgang: eintrag, begriff } of roh) {
       const gemappt = mapFibsLehrgang(eintrag, basisUrl());
 
       if (!gemappt.ok) {
@@ -139,7 +143,7 @@ export async function runFibsImport(
       }
 
       if (!dryRun) {
-        const geschrieben = await schreibe(gemappt.daten, bestehend?.id ?? null, bezirk.id);
+        const geschrieben = await schreibe(gemappt.daten, bestehend?.id ?? null, bezirk.id, begriff);
         if (!geschrieben) {
           uebersprungen += 1;
           zeilen.push(vorschau(gemappt.daten, "uebersprungen", "Datensatz ist während des Imports abgelaufen und bleibt archiviert"));
@@ -211,9 +215,9 @@ export async function runFibsImport(
 async function sammleLehrgaenge(
   begriffe: string[],
   maxTreffer: number,
-): Promise<FibsRohLehrgang[]> {
+): Promise<Array<{ lehrgang: FibsRohLehrgang; begriff: string }>> {
   const gesehen = new Set<string>();
-  const treffer: FibsRohLehrgang[] = [];
+  const treffer: Array<{ lehrgang: FibsRohLehrgang; begriff: string }> = [];
 
   for (const begriff of begriffe) {
     const html = importAktiv()
@@ -223,7 +227,7 @@ async function sammleLehrgaenge(
     for (const lehrgang of parseSuchergebnis(html)) {
       if (gesehen.has(lehrgang.lehrgangsnummer)) continue;
       gesehen.add(lehrgang.lehrgangsnummer);
-      treffer.push(lehrgang);
+      treffer.push({ lehrgang, begriff });
       if (treffer.length >= maxTreffer) return treffer;
     }
 
@@ -240,7 +244,7 @@ async function beispielSeite(): Promise<string> {
 }
 
 /** Legt an oder aktualisiert — ohne die redaktionellen Felder anzutasten. */
-async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId: string): Promise<boolean> {
+async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId: string, begriff: string): Promise<boolean> {
   // Diese zweite Prüfung schützt auch Aufrufer innerhalb eines langen Imports.
   if (!darfImportSchreiben(daten.beginn, null)) return false;
   const ortId = await findeOrt(daten);
@@ -270,7 +274,15 @@ async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId:
       where: { id, schuljahr: schuljahrFuerDatum(daten.beginn), aufbewahrenBis: { gt: new Date() } },
       data: basis,
     });
-    return aktualisiert.count === 1;
+    if (aktualisiert.count !== 1) return false;
+    // Auch ein früher importierter Lehrgang erhält sein Fundschlagwort nach.
+    const schlagwortId = await fundSchlagwortId(begriff);
+    await prisma.fortbildungSchlagwort.upsert({
+      where: { fortbildungId_schlagwortId: { fortbildungId: id, schlagwortId } },
+      update: {},
+      create: { fortbildungId: id, schlagwortId },
+    });
+    return true;
   }
 
   const angelegt = await prisma.fortbildung.create({
@@ -282,7 +294,8 @@ async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId:
       status: "ENTWURF",
       slug: `fibs-${crypto.randomUUID()}`,
       schlagworte: {
-        create: (await pflichtSchlagwortIds(bezirkId)).map((schlagwortId) => ({ schlagwortId })),
+        create: [...new Set([...(await pflichtSchlagwortIds(bezirkId)), await fundSchlagwortId(begriff)])]
+          .map((schlagwortId) => ({ schlagwortId })),
       },
     },
     select: { id: true },
@@ -331,6 +344,18 @@ async function findeOrt(daten: GemappteFortbildung): Promise<string> {
   throw new Error(
     "Es ist kein Online-Veranstaltungsort angelegt. Bitte den Seed ausführen.",
   );
+}
+
+/** Das Schlagwort des Suchbegriffs; es existiert in aller Regel bereits. */
+async function fundSchlagwortId(begriff: string): Promise<string> {
+  const name = normalisiereSchlagwort(begriff);
+  const schlagwort = await prisma.schlagwort.upsert({
+    where: { normalisiert: schlagwortSchluessel(name) },
+    update: {},
+    create: { name, normalisiert: schlagwortSchluessel(name) },
+    select: { id: true },
+  });
+  return schlagwort.id;
 }
 
 async function pflichtSchlagwortIds(bezirkId: string): Promise<string[]> {

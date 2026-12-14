@@ -5,7 +5,7 @@ import { BezirkskontaktFormular } from "@/components/admin/BezirkskontaktFormula
 export const metadata = { title: "Kontakt & Anfragen" };
 
 export default async function BezirkskontaktSeite() {
-  const person = await requireRole("RVS", "ADMIN");
+  const person = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const bezirke = await prisma.bezirk.findMany({
     where: { AND: [bezirkScope(person), { aktiv: true }] },
     select: { id: true, name: true, kuerzel: true, kontaktEmail: true },

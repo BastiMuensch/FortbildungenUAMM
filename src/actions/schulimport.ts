@@ -15,7 +15,7 @@ function auswahl(user: SessionUser) {
 function pruefsumme(plan: SchulimportPlan): string { return createHash("sha256").update(JSON.stringify(plan)).digest("hex"); }
 
 export async function pruefeSchulimport(_bisher: SchulimportStand, formData: FormData): Promise<SchulimportStand> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const schulamtId = formData.get("schulamtId");
   if (typeof schulamtId !== "string" || !schulamtId.trim()) return { fehler: "Bitte ein Schulamt auswählen." };
   let schulamt;
@@ -33,7 +33,7 @@ export async function pruefeSchulimport(_bisher: SchulimportStand, formData: For
 }
 
 export async function uebernehmeSchulimport(_bisher: SchulimportStand, formData: FormData): Promise<SchulimportStand> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const schulamtId = formData.get("schulamtId");
   if (typeof schulamtId !== "string" || !schulamtId.trim()) return { fehler: "Bitte ein Schulamt auswählen und die Vorschau erneut erstellen." };
   try { await pruefeBezirk(user, schulamtId); }

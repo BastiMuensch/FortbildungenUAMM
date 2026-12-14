@@ -69,7 +69,7 @@ export async function generiereReferentenRegistrierungslink(
 ): Promise<ReferentenRegistrierungslinkState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;

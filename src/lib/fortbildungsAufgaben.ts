@@ -1,5 +1,6 @@
 import "server-only";
 
+import { istVerwaltungsRolle } from "@/constants/fortbildung";
 import { prisma } from "@/lib/prisma";
 import { fortbildungScope, type SessionUser } from "@/lib/auth";
 import { leseFilter, type SuchParameter } from "@/lib/filter";
@@ -53,7 +54,7 @@ export async function ladeFortbildungsAufgaben(
   const bezirkFilter = filter.bezirk ? { bezirkId: filter.bezirk } : {};
   const scope = fortbildungScope(user);
   const basis = { AND: [scope, bezirkFilter, schuljahrFilter] };
-  const istAdmin = user.role === "RVS" || user.role === "ADMIN";
+  const istAdmin = istVerwaltungsRolle(user.role);
   const nachbereitungsScope = istAdmin
     ? scope
     : { AND: [scope, { organisationsform: "SCHILF" }] };

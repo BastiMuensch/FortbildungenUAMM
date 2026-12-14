@@ -30,7 +30,7 @@ model User {
   /// wurde. Eine Anmeldung ist dann nicht möglich.
   passwordHash   String?
   name           String?
-  role           String // RVS | ADMIN | REFERENT
+  role           String // RVS | ADMIN | SCHULAMT | REFERENT
   isActive       Boolean   @default(true)
   /// Wird bei einem Passwortwechsel erhöht. JWTs mit einer älteren Version
   /// verlieren dadurch beim nächsten serverseitigen Zugriff ihre Gültigkeit.
@@ -144,6 +144,8 @@ model Bezirk {
   referentenRegistrierungslinks ReferentenRegistrierungslink[]
   archivpakete                 Archivpaket[]
   archivnachfristen            ArchivnachfristFreigabe[]
+  statistikSchlagworte         StatistikSchlagwort[]
+  statistikNachtraege          StatistikNachtrag[]
 }
 
 // ---------------------------------------------------------------------------
@@ -219,6 +221,17 @@ model Fortbildung {
   teilnahmebestaetigungenTeilnehmendeVersandtAm    DateTime? @db.Timestamptz(3)
   teilnahmebestaetigungenTeilnehmendeVersandtVonId String?
 
+  // --- Schulamtsstatistik (Jahresmeldung an die Regierung) ---
+  /// Ausdrücklich gewählte Zeile des Statistikbogens, siehe
+  /// STATISTIK_KATEGORIEN in src/constants/statistik.ts. Leer bedeutet: aus den
+  /// Schlagworten ableiten (StatistikSchlagwort des Bezirks).
+  statistikKategorie String?
+  /// Ausdrücklich gesetzte Dauer in Tagen (0.5 = Halbtag). Leer bedeutet: aus
+  /// Beginn und Ende berechnen.
+  statistikTage      Float?
+  /// Erscheint zusätzlich in der Liste „lokale Fortbildungen zum Thema Inklusion“.
+  inklusion          Boolean @default(false)
+
   // --- Freigabe ---
   /// ENTWURF | EINGEREICHT | VEROEFFENTLICHT | ABGESAGT | ARCHIVIERT
   ///
@@ -283,6 +296,60 @@ model Veranstaltungsort {
 
   @@unique([name, ort])
   @@index([schulamtId])
+}
+
+// ---------------------------------------------------------------------------
+// Schulamtsstatistik
+// ---------------------------------------------------------------------------
+
+/// Ordnet ein Schlagwort (zum Beispiel aus FIBS) für einen Bezirk einer Zeile
+/// des Statistikbogens zu. Jedes Schulamt pflegt seine eigenen Begriffe.
+model StatistikSchlagwort {
+  id           String @id @default(uuid())
+  bezirkId     String
+  bogen        String // LFB | SCHILF
+  kategorie    String // siehe STATISTIK_KATEGORIEN
+  /// Sichtbare Schreibweise, wie sie auch in FIBS vergeben wird.
+  schlagwort   String
+  /// Vergleichsschlüssel, siehe schlagwortSchluessel().
+  normalisiert String
+
+  bezirk Bezirk @relation(fields: [bezirkId], references: [id], onDelete: Cascade)
+
+  @@unique([bezirkId, bogen, normalisiert])
+  @@index([bezirkId])
+}
+
+/// Von Hand gepflegte Zeile der Schulamtsstatistik für Veranstaltungen, die
+/// nicht im Portal erfasst sind (zum Beispiel von Schulen gemeldete SchiLf).
+/// Eine Zeile kann mehrere gleichartige Veranstaltungen zusammenfassen.
+model StatistikNachtrag {
+  id              String    @id @default(uuid())
+  bezirkId        String
+  /// Kalenderjahr der Jahresmeldung, nicht das Schuljahr.
+  jahr            Int
+  bogen           String // LFB | SCHILF
+  kategorie       String // siehe STATISTIK_KATEGORIEN
+  /// Dauer je Veranstaltung in Tagen (0.5 = Halbtag).
+  tage            Float
+  /// Anzahl der zusammengefassten Veranstaltungen dieser Dauer.
+  anzahl          Int       @default(1)
+  /// Summe der Teilnehmenden über alle zusammengefassten Veranstaltungen.
+  teilnehmer      Int
+  /// Nur SchiLf-Bogen: wie viele davon am Wochenende stattfanden.
+  davonWochenende Int       @default(0)
+  inklusion       Boolean   @default(false)
+  datum           DateTime? @db.Date
+  thema           String?
+  ort             String?
+  bemerkung       String?
+  erstelltVonId   String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  bezirk Bezirk @relation(fields: [bezirkId], references: [id], onDelete: Restrict)
+
+  @@index([bezirkId, jahr])
 }
 
 // ---------------------------------------------------------------------------

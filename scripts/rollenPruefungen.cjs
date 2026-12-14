@@ -36,8 +36,8 @@ const laden = (id) => prisma.user.findUniqueOrThrow({ where: { id }, include: { 
 
 (async () => {
   try {
-    assert.deepEqual(ROLLEN.map((r) => r.value), ["RVS", "ADMIN", "REFERENT"]);
-    for (const rolle of ["RVS", "ADMIN", "REFERENT"]) assert.ok(RolleSchema.safeParse(rolle).success);
+    assert.deepEqual(ROLLEN.map((r) => r.value), ["RVS", "ADMIN", "SCHULAMT", "REFERENT"]);
+    for (const rolle of ["RVS", "ADMIN", "SCHULAMT", "REFERENT"]) assert.ok(RolleSchema.safeParse(rolle).success);
     assert.equal(RolleSchema.safeParse("REDAKTEUR").success, false);
     assert.equal(RolleSchema.safeParse("UNBEKANNT").success, false);
     for (const name of ["A", "B"]) {

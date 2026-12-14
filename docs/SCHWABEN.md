@@ -1,7 +1,7 @@
 # Betrieb für Schwaben
 
 Die Anwendung verwaltet einen gemeinsamen öffentlichen Kalender. Jede Fortbildung
-hat genau einen Ausschreibungsbezirk. BdBs (`ADMIN`) sehen
+hat genau einen Ausschreibungsbezirk. BdBs (`ADMIN`) und Schulämter (`SCHULAMT`) sehen
 nur ihre zugeordneten Bezirke. Referentinnen und Referenten können nur für die
 an ihrem Referenteneintrag zugeordneten Bezirke ausschreiben. Die RvS (`RVS`)
 hat den Gesamtzugriff und verwaltet Bezirke sowie BdB-Zuständigkeiten.
@@ -25,6 +25,66 @@ angelegt.
 Die Migration `20260930160000_redaktion_zu_bdb` führt bestehende Redaktionskonten
 in die BdB-Rolle (`ADMIN`) über. Bezirkszuordnungen, Kontostatus und MFA-Daten
 bleiben erhalten; bestehende Sitzungen enden und erfordern eine neue Anmeldung.
+
+## Rolle Schulamt
+
+Neben RvS, BdB (`ADMIN`) und Referent gibt es die Rolle `SCHULAMT`. Sie ist wie
+der BdB an Bezirke gebunden und sieht und verwaltet dort alles: Fortbildungen
+aller Referenten des Schulamts einschließlich der BdB- und RefNetz-Angebote,
+Freigaben, Nachbereitung, Orte, Kontaktadresse und Berichte. MFA ist Pflicht.
+BdB-Unterschriften für Teilnahmebescheinigungen bleiben beim BdB.
+
+Die RvS lädt Schulamtskonten unter **Bezirke, BdBs & Schulämter** ein und wählt
+dabei die Rolle. Die Rolle eines bestehenden Kontos lässt sich dort nicht ändern.
+
+Ein Schulamt legt seine Referentinnen und Referenten selbst an und verwaltet
+deren Zugang ohne die RvS: Zugangslink erzeugen, Passwort zurücksetzen, Zugang
+entziehen. Weil ein Zugangslink die Kontrolle über das ganze Konto gibt, gilt
+das nur für reine Referentenkonten, die ausschließlich den eigenen Bezirken des
+Schulamts zugeordnet sind. Für Personen, die auch für ein anderes Schulamt
+arbeiten, bleibt die RvS zuständig. BdBs nutzen weiterhin den Registrierungslink.
+
+## Schulamtsstatistik
+
+Unter **Berichte & Katalog → Schulamtsstatistik** entsteht die Jahresmeldung der
+Lehrerfortbildung an die Regierung je Kalenderjahr (nicht Schuljahr) in vier
+Teilen: Bogen „Fortbildungsveranstaltungen der Staatlichen Schulämter“,
+„Allgemeine Übersicht“, Bogen „Schulinterne Lehrerfortbildung“ und die Liste
+der lokalen Fortbildungen zum Thema Inklusion. RvS, BdB und Schulamt dürfen
+ansehen und pflegen, BdB und Schulamt nur für ihre Bezirke. Der Excel-Export
+folgt dem Aufbau der Bögen der Regierung.
+
+- **Was zählt:** beendete RLFB (Bogen der Schulämter) und SchiLf mit Beginn im
+  Kalenderjahr, sofern freigegeben oder archiviert. Aus FIBS übernommene
+  Entwürfe zählen ebenfalls, weil sie in FIBS bereits ausgeschrieben waren.
+  Abgesagte Veranstaltungen und ALP-Lehrgänge zählen nicht.
+- **Zeile:** Entweder ausdrücklich an der Veranstaltung gewählt oder aus ihren
+  Schlagworten abgeleitet. Jedes Schulamt ordnet dazu auf der Statistikseite
+  eigene Schlagworte den Zeilen zu. Veranstaltungen ohne Zeile fehlen in den
+  Bögen und werden als offen ausgewiesen.
+- **Dauer:** am selben Tag bis fünf Stunden ein Halbtag, sonst ein Tag; über
+  mehrere Tage die Zahl der Kalendertage. Je Veranstaltung überschreibbar.
+- **Kurseinheiten:** Teilnehmende × Tage, ein Halbtag zählt 0,5 (Vorgabe
+  „Berechnung der Kurseinheiten“). Ohne Teilnehmerzahl zählt eine Veranstaltung
+  mit 0 und wird als offen ausgewiesen.
+- **Nachträge:** von Hand gepflegte Zeilen für Veranstaltungen außerhalb des
+  Portals, etwa von Schulen gemeldete SchiLf. Gleich lange Veranstaltungen
+  einer Zeile lassen sich zusammenfassen.
+
+Die Migration `20261214120000_schulamt_statistik` ergänzt drei optionale Felder
+an der Fortbildung sowie die Tabellen `StatistikSchlagwort` und
+`StatistikNachtrag`. Für Memmingen-Unterallgäu hinterlegt sie die sechs in FIBS
+vergebenen Schlagworte (`SchwerpunktthemenUAMM`, `SchulpädagogikUAMM`,
+`Fachdidaktik GS UAMM`, `Fachdidaktik MS UAMM`,
+`Lehrgänge für besondere Dienstaufgaben UAMM`, `Sonstige Veranstaltungen UAMM`)
+als Zuordnung und markiert sie für die FIBS-Suche. Der FIBS-Import hängt jedem
+Lehrgang das Schlagwort an, über das er gefunden wurde; dadurch landet er nach
+dem Abgleich ohne Nacharbeit in der richtigen Zeile. Je Lauf werden bis zu 300
+Lehrgänge übernommen. Teilnehmerzahlen liefert FIBS nicht mit; sie werden auf
+der Statistikseite nachgetragen.
+
+`npm run test:schulamt:db` prüft Rolle, Zugangsverwaltung und Statistikpflege
+gegen die isolierte Testdatenbank und läuft in der CI.
 
 ## Einladungen
 

@@ -23,6 +23,7 @@ import {
   type EinladungState,
 } from "@/actions/zugang";
 import { formatDatumZeit } from "@/lib/datetime";
+import { rolleLabel } from "@/constants/fortbildung";
 import type { FormularState } from "@/lib/validation/fortbildung";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,12 +91,15 @@ export function ReferentenVerwaltung({
   darfLoeschen,
   darfZugangVerwalten,
   darfZuAdministrationHochstufen,
+  istRegierung,
 }: {
   referenten: ReferentZeile[];
   bezirke: Array<{ id: string; name: string }>;
   darfLoeschen: boolean;
   darfZugangVerwalten: boolean;
   darfZuAdministrationHochstufen: boolean;
+  /** Nur die RvS löscht oder legt still; alle anderen lösen die Bezirkszuordnung. */
+  istRegierung: boolean;
 }) {
   const [bearbeitet, setBearbeitet] = useState<ReferentZeile | null>(null);
   const [zugangFuer, setZugangFuer] = useState<ReferentZeile | null>(null);
@@ -211,7 +215,7 @@ export function ReferentenVerwaltung({
                             size="icon-xs"
                             aria-label={`${r.vorname} ${r.nachname} entfernen`}
                             title={
-                              !darfZugangVerwalten ? "Aus meinen Bezirken entfernen" : r._count.fortbildungen > 0
+                              !istRegierung ? "Aus meinen Bezirken entfernen" : r._count.fortbildungen > 0
                                 ? "Wird stillgelegt, weil Termine daran hängen"
                                 : "Wird gelöscht"
                             }
@@ -268,11 +272,11 @@ function ZugangsStand({ zugang }: { zugang: ReferentZeile["zugang"] }) {
   if (!zugang.aktiv) {
     return <span className="text-sm text-muted-foreground">entzogen</span>;
   }
-  if (zugang.rolle === "ADMIN") {
+  if (zugang.rolle !== "REFERENT") {
     return (
       <span className="flex items-center gap-1.5 text-sm text-primary">
         <ShieldCheck className="size-3.5" aria-hidden />
-        Administration
+        {rolleLabel(zugang.rolle)}
       </span>
     );
   }

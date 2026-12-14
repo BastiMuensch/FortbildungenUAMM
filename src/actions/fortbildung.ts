@@ -402,7 +402,7 @@ export async function duplizieren(id: string) {
 }
 
 export async function loeschen(id: string) {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   if (!(await darfBearbeiten(user, id))) throw new AuthError("Kein Zugriff auf diese Fortbildung.");
   const fortbildung = await prisma.fortbildung.findUnique({

@@ -66,7 +66,7 @@ export function EckdatenFelder({
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <Feld className="md:col-span-2" label="Schulamtsbezirk" pflicht fehler={fehler.bezirkId}
-        hinweis="Die Ausschreibung gehört zu diesem Bezirk und wird von dessen BdBs verwaltet.">
+        hinweis="Die Ausschreibung gehört zu diesem Bezirk und wird von dessen BdBs und Schulamt verwaltet.">
         {bezirke.length === 1 ? (
           <><input type="hidden" name="bezirkId" value={zustand.bezirkId} /><p className="text-sm">{bezirke[0]!.name}</p></>
         ) : (
@@ -78,7 +78,7 @@ export function EckdatenFelder({
             {bezirke.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         )}
-        {bezirke.length === 0 ? <p className="text-sm text-destructive">Kein aktiver Bezirk zugeordnet. Bitte wenden Sie sich an Ihre BdBs.</p> : null}
+        {bezirke.length === 0 ? <p className="text-sm text-destructive">Kein aktiver Bezirk zugeordnet. Bitte wenden Sie sich an Ihr Schulamt oder Ihre BdBs.</p> : null}
       </Feld>
       <Feld
         className="md:col-span-2"

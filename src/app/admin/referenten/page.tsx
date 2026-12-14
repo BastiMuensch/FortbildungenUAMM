@@ -59,7 +59,7 @@ export default async function ReferentenPage() {
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           E-Mail-Adresse und Notizen sind reine Innendaten und
           erscheinen nie im öffentlichen Bereich. Über die öffentliche Namensanzeige
-          entscheidet die Person selbst unter „Eigenes Konto“. Der BdB kann
+          entscheidet die Person selbst unter „Eigenes Konto“. Schulamt und BdB können
           sie bei Bedarf portalweit stoppen, aber keine Zustimmung erteilen.
         </p>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">

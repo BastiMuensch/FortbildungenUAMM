@@ -92,6 +92,11 @@ for (const [herkunft, menue] of [
   pruefe(`Rückweg aus ${herkunft}`, aktivesMenueziel(detail.pathname, detail.searchParams, "ADMIN"), menue);
 }
 
+for (const rolle of ["RVS", "ADMIN", "SCHULAMT"] as const) {
+  pruefe(`${rolle}: Schulamtsstatistik hat einen eigenen Menüpunkt`, aktivesMenueziel("/admin/statistik", new URLSearchParams("jahr=2026"), rolle), "/admin/statistik");
+}
+pruefe("Rückweg aus der Schulamtsstatistik", aktivesMenueziel("/admin/fortbildungen/termin", new URLSearchParams({ zurueck: "/admin/statistik?jahr=2026#veranstaltungen" }), "SCHULAMT"), "/admin/statistik");
+
 console.log("\nFormularauswahl");
 pruefe("Unterkompetenz setzt nicht den gesamten Bereich", kompetenzAuswahlUmschalten([], "3.2", true), ["3.2"]);
 pruefe("Unterkompetenz abwählen lässt expliziten Bereich stehen", kompetenzAuswahlUmschalten(["3", "3.2"], "3.2", false), ["3"]);

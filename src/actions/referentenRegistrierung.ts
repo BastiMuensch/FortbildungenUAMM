@@ -237,7 +237,7 @@ export async function registriereReferent(
     if (ergebnis.art === "emailBelegt") {
       return {
         fehler: {
-          email: "Für diese E-Mail-Adresse besteht bereits ein Eintrag. Bitte an den zuständigen BdB wenden.",
+          email: "Für diese E-Mail-Adresse besteht bereits ein Eintrag. Bitte an das zuständige Schulamt oder den zuständigen BdB wenden.",
         },
       };
     }
@@ -265,7 +265,7 @@ export async function registriereReferent(
     ) {
       return {
         fehler: {
-          email: "Für diese E-Mail-Adresse besteht bereits ein Eintrag. Bitte an den zuständigen BdB wenden.",
+          email: "Für diese E-Mail-Adresse besteht bereits ein Eintrag. Bitte an das zuständige Schulamt oder den zuständigen BdB wenden.",
         },
       };
     }

@@ -14,7 +14,7 @@ export default async function BezirkskontaktSeite() {
   return <div className="max-w-3xl space-y-6">
     <header>
       <h1 className="text-2xl font-semibold tracking-tight">Kontakt & Fortbildungsanfragen</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Hinterlegen Sie für Ihre Bezirke die dienstliche Kontaktadresse. Besucherinnen und Besucher können damit eine E-Mail an den zuständigen BdB öffnen – auf Wunsch mit einer Vorlage für Fortbildungsanfragen.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Hinterlegen Sie für Ihre Bezirke die dienstliche Kontaktadresse. Besucherinnen und Besucher können damit eine E-Mail an das zuständige Schulamt oder den zuständigen BdB öffnen – auf Wunsch mit einer Vorlage für Fortbildungsanfragen.</p>
     </header>
     {bezirke.map((bezirk) => <BezirkskontaktFormular key={bezirk.id} bezirk={bezirk} />)}
     {bezirke.length === 0 ? <p className="text-sm text-muted-foreground">Es ist kein aktiver Schulamtsbezirk zugeordnet.</p> : null}

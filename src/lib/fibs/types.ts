@@ -56,4 +56,6 @@ export interface FibsImportErgebnis {
   uebersprungen: number;
   zeilen: FibsVorschauZeile[];
   fehler?: string;
+  /** Warnung, die das Ergebnis nicht ungültig macht (z. B. abgeschnittene Trefferliste). */
+  hinweis?: string;
 }

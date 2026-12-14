@@ -19,7 +19,7 @@ import { sperreNamensfreigabe, schreibeNamensfreigabe } from "@/lib/namensfreiga
  */
 
 async function rolle() {
-  return requireRole("RVS", "ADMIN");
+  return requireRole("RVS", "ADMIN", "SCHULAMT");
 }
 
 function alsFehler(error: unknown): FormularState | null {
@@ -134,7 +134,7 @@ export async function speichereReferent(
  * Löschung werden im Löschkonzept gesondert geregelt.
  */
 export async function entferneReferent(id: string): Promise<void> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   const referent = await prisma.referent.findFirst({
     where: { AND: [{ id }, referentScope(user)] },
@@ -269,7 +269,7 @@ export async function speichereOrt(
 ): Promise<FormularState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   } catch (error) {
     const fehler = alsFehler(error);
     if (fehler) return fehler;

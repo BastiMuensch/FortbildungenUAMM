@@ -19,7 +19,7 @@ export async function speichereBezirkskontakt(
   formulardaten: FormData,
 ): Promise<FormularState> {
   let person;
-  try { person = await requireRole("RVS", "ADMIN"); } catch (fehler) {
+  try { person = await requireRole("RVS", "ADMIN", "SCHULAMT"); } catch (fehler) {
     if (fehler instanceof AuthError) return { fehler: { _: fehler.message } };
     throw fehler;
   }

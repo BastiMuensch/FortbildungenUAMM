@@ -30,7 +30,7 @@ export function EinrichtungsFormular({ profil, assistent = false }: { profil: Sc
         {stand.fehler?.[feld.name] ? <span role="alert" className="block text-sm text-destructive">{stand.fehler[feld.name]}</span> : null}
       </label>)}
       <div className="rounded-lg bg-muted p-4 text-sm"><p className="mb-1 font-medium">Vorschau der Einleitung</p><p>Suche für das neue Fortbildungsangebot für {zielgruppe} in {angebotsRegion}.</p></div>
-      <p className="text-sm text-muted-foreground">Pflicht-Schlagworte werden je Schulamtsbezirk unter <Link href="/admin/bezirke" className="underline">Bezirke und BdBs</Link> gepflegt.</p>
+      <p className="text-sm text-muted-foreground">Pflicht-Schlagworte werden je Schulamtsbezirk unter <Link href="/admin/bezirke" className="underline">Bezirke, BdBs und Schulämter</Link> gepflegt.</p>
       <Button type="submit">{laeuft ? "Wird gespeichert …" : assistent ? "Speichern und weiter zu den Schulen" : "Einrichtung speichern"}</Button>
     </fieldset>
     {stand.erfolg ? <p role="status" className="text-sm text-primary">{stand.meldung}</p> : null}

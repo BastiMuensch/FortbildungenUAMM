@@ -26,7 +26,7 @@ async function nachfristGueltig(bezirkId: string, schuljahr: number, jetzt = new
 }
 
 async function berechtigterBezirk(bezirkId: string) {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const bezirk = await prisma.bezirk.findFirst({
     where: { AND: [{ id: bezirkId }, bezirkScope(user)] },
     select: { id: true },

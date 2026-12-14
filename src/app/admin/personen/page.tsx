@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth";
 export const metadata = { title: "Personen & Zugänge" };
 
 export default async function PersonenSeite() {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   return (
     <div className="max-w-5xl space-y-7">
@@ -29,10 +29,10 @@ export default async function PersonenSeite() {
       {user.role === "RVS" ? (
         <section aria-labelledby="bezirke" className="space-y-3 border-t pt-6">
           <div>
-            <h2 id="bezirke" className="text-lg font-semibold">Schulamtsbezirke und BdBs</h2>
+            <h2 id="bezirke" className="text-lg font-semibold">Schulamtsbezirke, BdBs und Schulämter</h2>
             <p className="mt-1 text-sm text-muted-foreground">Zentrale Zuständigkeiten der Regierung von Schwaben.</p>
           </div>
-          <PersonenLink href="/admin/bezirke" titel="Bezirke & BdBs verwalten" text="Bezirke einrichten sowie BdBs einladen und ihren Zuständigkeiten zuordnen." icon={Users} />
+          <PersonenLink href="/admin/bezirke" titel="Bezirke, BdBs & Schulämter verwalten" text="Bezirke einrichten sowie BdB- und Schulamtskonten einladen und ihren Zuständigkeiten zuordnen." icon={Users} />
           <p className="flex items-start gap-2 rounded-lg bg-muted/65 p-4 text-sm text-muted-foreground"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />Nur Regierungskonten können Bezirke und BdB-Zugänge verändern.</p>
         </section>
       ) : null}

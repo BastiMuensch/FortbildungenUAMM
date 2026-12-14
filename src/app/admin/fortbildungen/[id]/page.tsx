@@ -22,7 +22,7 @@ import {
   STATUS_FUER_REFERENTEN,
   darfFreigeben,
   istInterneSchilf,
-  organisationsformLabel,
+  organisationsformLabel, istVerwaltungsRolle, ERFASSER_ROLLEN,
 } from "@/constants/fortbildung";
 import { formatDatumZeit, formatZeitraum } from "@/lib/datetime";
 import { StatusKennzeichen } from "@/components/admin/Kennzeichen";
@@ -290,7 +290,7 @@ export default async function FortbildungBearbeitenPage({
             </Button>
           </form>
 
-          {(user.role === "RVS" || user.role === "ADMIN") ? (
+          {istVerwaltungsRolle(user.role) ? (
             <LoeschenKnopf id={fortbildung.id} titel={fortbildung.titel} />
           ) : null}
         </div>
@@ -312,7 +312,7 @@ export default async function FortbildungBearbeitenPage({
         <div className="mb-6"><ZeitAenderungsHinweis fortbildung={fortbildung} /></div>
       ) : null}
 
-      {["RVS", "ADMIN", "REFERENT"].includes(user.role) &&
+      {ERFASSER_ROLLEN.includes(user.role) &&
       ["VEROEFFENTLICHT", "ARCHIVIERT"].includes(fortbildung.status) &&
       fortbildung.ende <= new Date() ? (
         <div className="mb-6">

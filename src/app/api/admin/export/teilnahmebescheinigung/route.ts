@@ -38,8 +38,8 @@ export async function GET(anfrage: NextRequest) {
       bezirk: { select: {
         name: true,
         users: {
-          where: { role: "ADMIN", isActive: true },
-          select: { name: true, bdbUnterschrift: eingabe.data.unterschriften ? { select: { bildPng: true } } : false },
+          where: { role: { in: ["ADMIN", "SCHULAMT"] }, isActive: true },
+          select: { name: true, role: true, bdbUnterschrift: eingabe.data.unterschriften ? { select: { bildPng: true } } : false },
           orderBy: [{ name: "asc" }, { id: "asc" }],
         },
       } },
@@ -56,11 +56,15 @@ export async function GET(anfrage: NextRequest) {
   if (!istBescheinigungVerfuegbar(fortbildung)) {
     return fehlerAntwort("Teilnahmebescheinigungen sind nur für freigegebene oder archivierte SchiLf verfügbar.", 409);
   }
-  const bdbs = fortbildung.bezirk.users.map((bdb) => ({
+  // Es unterschreiben die BdBs des Bezirks. Nur wo es keinen aktiven BdB gibt,
+  // unterschreibt das Schulamt, damit bestehende Bescheinigungen gleich bleiben.
+  const bdbKonten = fortbildung.bezirk.users.filter((konto) => konto.role === "ADMIN");
+  const unterzeichnende = bdbKonten.length ? bdbKonten : fortbildung.bezirk.users.filter((konto) => konto.role === "SCHULAMT");
+  const bdbs = unterzeichnende.map((bdb) => ({
     name: bdb.name?.trim() ?? "", unterschrift: eingabe.data.unterschriften ? bdb.bdbUnterschrift?.bildPng ?? null : null,
   }));
   if (!bdbs.length || bdbs.some((bdb) => !bdb.name)) {
-    return fehlerAntwort("Für diesen Schulamtsbezirk fehlen vollständige BdB-Namen. Bitte die RvS bitten, unter „Bezirke und BdBs“ die aktiven BdB-Konten und ihre Namen zu ergänzen.", 409);
+    return fehlerAntwort("Für diesen Schulamtsbezirk fehlen vollständige Namen der unterzeichnenden BdB- oder Schulamtskonten. Bitte die RvS bitten, unter „Bezirke, BdBs und Schulämter“ die Konten und ihre Namen zu ergänzen.", 409);
   }
 
   try {

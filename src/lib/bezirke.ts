@@ -1,5 +1,6 @@
 import "server-only";
 
+import { istVerwaltungsRolle } from "@/constants/fortbildung";
 import { prisma } from "@/lib/prisma";
 import { AuthError, bezirkScope, type SessionUser } from "@/lib/auth";
 
@@ -17,7 +18,7 @@ export type SchulamtsStartseite = {
 
 /** Öffentliche Startseiten, die in der Administration verlinkt werden dürfen. */
 export async function ladeSchulamtsStartseiten(user: SessionUser): Promise<SchulamtsStartseite[]> {
-  if (!["RVS", "ADMIN"].includes(user.role)) return [];
+  if (!istVerwaltungsRolle(user.role)) return [];
 
   return prisma.bezirk.findMany({
     where: { AND: [bezirkScope(user), { aktiv: true }] },

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BEZIRKS_ROLLEN } from "@/constants/fortbildung";
 import { requireRole } from "@/lib/auth";
 import type { BdbEinladung } from "@/lib/bdbEinladungTypes";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +11,7 @@ import { entschluesseleZugangslinkToken } from "@/lib/zugangslinkSpeicher";
 export async function ladeBdbsMitEinladung() {
   await requireRole("RVS");
   const bdbs = await prisma.user.findMany({
-    where: { role: "ADMIN" },
+    where: { role: { in: [...BEZIRKS_ROLLEN] } },
     select: {
       id: true, name: true, email: true, role: true, isActive: true,
       bezirke: { select: { id: true, name: true }, orderBy: { name: "asc" } },
@@ -19,7 +20,7 @@ export async function ladeBdbsMitEinladung() {
         select: { tokenVerschluesselt: true, expiresAt: true, createdAt: true, usedAt: true, zweck: true },
       },
     },
-    orderBy: [{ name: "asc" }, { email: "asc" }],
+    orderBy: [{ role: "asc" }, { name: "asc" }, { email: "asc" }],
   });
   const jetzt = new Date();
   return bdbs.map(({ zugangstoken, ...bdb }) => {

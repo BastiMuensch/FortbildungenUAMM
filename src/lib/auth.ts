@@ -45,10 +45,10 @@ export interface SessionUser {
 }
 
 /** Regierung und BdBs; BdB-Abfragen bleiben auf die zugeordneten Bezirke begrenzt. */
-export const VERWALTUNG: Rolle[] = ["RVS", "ADMIN"];
+export const VERWALTUNG: Rolle[] = ["RVS", "ADMIN", "SCHULAMT"];
 
 /** Alle, die überhaupt Fortbildungen erfassen dürfen. */
-export const ERFASSER: Rolle[] = ["RVS", "ADMIN", "REFERENT"];
+export const ERFASSER: Rolle[] = ["RVS", "ADMIN", "SCHULAMT", "REFERENT"];
 
 export async function signToken(
   userId: string,

@@ -12,6 +12,7 @@ import { ladeSchulamt } from "@/lib/schulamt";
 import { VERANSTALTUNGSFORMATE } from "@/constants/fortbildung";
 import { FortbildungKarte } from "./FortbildungKarte";
 import { Bezirkskontakt } from "./Bezirkskontakt";
+import { ThemenZugriffe } from "./ThemenZugriffe";
 
 export async function KalenderInhalt({
   searchParams, bezirk, startseite = false,
@@ -84,6 +85,8 @@ export async function KalenderInhalt({
           <Link href={kalenderUrl(pfad, {}, auswahl.modus, auswahl.bezug)} className="col-span-2 py-2 text-sm text-primary hover:underline">Filter zurücksetzen</Link>
         ) : null}
       </form>
+
+      {startseite ? <ThemenZugriffe bezirk={bezirk} /> : null}
 
       <KalenderAnsicht
         auswahl={auswahl}

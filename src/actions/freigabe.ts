@@ -24,7 +24,7 @@ function alleFrischMachen() {
 }
 
 export async function freigeben(id: string): Promise<void> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   const fortbildung = await prisma.fortbildung.findUnique({
     where: { id, AND: [fortbildungScope(user)] },
@@ -122,7 +122,7 @@ export async function zurueckweisen(
 ): Promise<FormularState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;
@@ -165,7 +165,7 @@ export async function zurueckweisen(
  * Eine Nummer kann vorgemerkt sein, lange bevor der Eintrag in FIBS steht.
  */
 export async function fibsStatusSetzen(id: string, inFibs: boolean): Promise<void> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   const aktualisiert = await prisma.fortbildung.updateMany({
     where: {

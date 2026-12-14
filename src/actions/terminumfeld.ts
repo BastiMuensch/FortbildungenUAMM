@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { ERFASSER, requireRole } from "@/lib/auth";
-import { organisationsformKurz } from "@/constants/fortbildung";
+import { organisationsformKurz, istBezirksVerwaltung } from "@/constants/fortbildung";
 import { berlinIsoDatum, formatDatum, formatZeit, kalenderMonat } from "@/lib/datetime";
 import { operativeFortbildungWhere } from "@/lib/schuljahr";
 
@@ -101,7 +101,7 @@ export async function ladeTerminumfeld(eingabe: {
   const eigener = (f: (typeof treffer)[number]) =>
     user.role === "RVS" ||
     (f.bezirk.aktiv && user.bezirkIds.includes(f.bezirkId) &&
-      (user.role === "ADMIN" ||
+      (istBezirksVerwaltung(user.role) ||
         f.createdById === user.id ||
         (user.referentId !== null && f.referenten.some((r) => r.referentId === user.referentId))));
 

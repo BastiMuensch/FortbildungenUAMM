@@ -4,12 +4,13 @@ import type { Rolle } from "@/constants/fortbildung";
 import { adminBereichUrl } from "@/lib/adminNavigation";
 import type { SuchParameter } from "@/lib/filter";
 
-type Berichtsseite = "katalog" | "auswertung" | "archiv";
+type Berichtsseite = "katalog" | "auswertung" | "statistik" | "archiv";
 
 const bereiche: Array<{ id: Berichtsseite; pfad: string; titel: string; rollen: Rolle[] }> = [
-  { id: "katalog", pfad: "/admin/katalog", titel: "Katalog", rollen: ["RVS", "ADMIN", "REFERENT"] },
-  { id: "auswertung", pfad: "/admin/auswertung", titel: "Auswertung", rollen: ["RVS", "ADMIN", "REFERENT"] },
-  { id: "archiv", pfad: "/admin/archiv", titel: "Archivübergabe", rollen: ["RVS", "ADMIN"] },
+  { id: "katalog", pfad: "/admin/katalog", titel: "Katalog", rollen: ["RVS", "ADMIN", "SCHULAMT", "REFERENT"] },
+  { id: "auswertung", pfad: "/admin/auswertung", titel: "Auswertung", rollen: ["RVS", "ADMIN", "SCHULAMT", "REFERENT"] },
+  { id: "statistik", pfad: "/admin/statistik", titel: "Schulamtsstatistik", rollen: ["RVS", "ADMIN", "SCHULAMT"] },
+  { id: "archiv", pfad: "/admin/archiv", titel: "Archivübergabe", rollen: ["RVS", "ADMIN", "SCHULAMT"] },
 ];
 
 /** Kontextuelle Navigation für Recherche, Auswertung und getrennte Archivübergabe. */

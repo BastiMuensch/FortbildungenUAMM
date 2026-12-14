@@ -195,8 +195,28 @@ export const STATUS_FUER_REFERENTEN: FortbildungStatus[] = [
  * Administration kann eine Ausschreibung ins öffentliche Angebot überführen.
  */
 export function darfFreigeben(rolle: Rolle): boolean {
-  return rolle === "RVS" || rolle === "ADMIN";
+  return istVerwaltungsRolle(rolle);
 }
+
+/**
+ * Regierung, BdB und Schulamt. BdB und Schulamt bleiben in allen Abfragen auf
+ * ihre zugeordneten Schulamtsbezirke begrenzt (siehe berechtigungsScope.ts).
+ */
+export function istVerwaltungsRolle(rolle: string): boolean {
+  return rolle === "RVS" || rolle === "ADMIN" || rolle === "SCHULAMT";
+}
+
+/** BdB und Schulamt: Verwaltung mit Bezirksbindung. */
+export function istBezirksVerwaltung(rolle: string): boolean {
+  return rolle === "ADMIN" || rolle === "SCHULAMT";
+}
+
+/** Rollen, die über die RvS eingeladen und einem Bezirk zugeordnet werden. */
+export const BEZIRKS_ROLLEN = ["ADMIN", "SCHULAMT"] as const;
+export type BezirksRolle = (typeof BEZIRKS_ROLLEN)[number];
+
+/** Alle Rollen, die Fortbildungen erfassen dürfen (auch im Client nutzbar). */
+export const ERFASSER_ROLLEN: readonly string[] = ["RVS", "ADMIN", "SCHULAMT", "REFERENT"];
 
 // ---------------------------------------------------------------------------
 
@@ -219,6 +239,12 @@ export const ROLLEN = [
     value: "ADMIN",
     label: "BdB",
     beschreibung: "Verwaltet die zugeordneten Schulamtsbezirke.",
+  },
+  {
+    value: "SCHULAMT",
+    label: "Schulamt",
+    beschreibung:
+      "Verwaltet die zugeordneten Schulamtsbezirke, eigene Referentinnen und Referenten samt Zugängen sowie die Schulamtsstatistik.",
   },
   {
     value: "REFERENT",

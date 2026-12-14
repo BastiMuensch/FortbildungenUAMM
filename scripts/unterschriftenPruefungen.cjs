@@ -30,8 +30,8 @@ Module._load = function (anfrage, eltern, hauptmodul) {
     user: { findFirst: async ({ where, select }) => {
       abfragen.push(where);
       assert.deepEqual(select, { id: true });
-      assert.equal(where.role, "ADMIN");
-      return konto && konto.role === where.role && (where.isActive === undefined || konto.isActive) ? { id: where.id } : null;
+      assert.deepEqual(where.role, { in: ["ADMIN", "SCHULAMT"] });
+      return konto && where.role.in.includes(konto.role) && (where.isActive === undefined || konto.isActive) ? { id: where.id } : null;
     } },
     bdbUnterschrift: {
       upsert: async (daten) => { geschrieben.push(daten); },
@@ -84,8 +84,8 @@ function formular(bild, freigabe = true) {
   const falsch = formular(png); falsch.set("unterschrift", "bild.png");
   assert.ok((await speichereUnterschrift(eigeneId, {}, falsch)).fehler);
 
-  for (const rolle of ["ADMIN", "RVS"]) {
-    vorbereiten(); person.role = rolle;
+  for (const rolle of ["ADMIN", "SCHULAMT", "RVS"]) {
+    vorbereiten(); person.role = rolle; if (rolle === "SCHULAMT") konto.role = "SCHULAMT";
     const ziel = rolle === "RVS" ? andereId : eigeneId;
     assert.equal((await speichereUnterschrift(ziel, {}, formular(png))).erfolg, true);
     assert.deepEqual(geschrieben[0].where, { userId: ziel });

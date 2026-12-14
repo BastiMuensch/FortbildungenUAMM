@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  * Kohorten. Sie ist kein Ersatz für die regulären Fortbildungslisten.
  */
 export default async function ArchivSeite({ searchParams }: { searchParams: Promise<SuchParameter> }) {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const params = await searchParams;
   const jetzt = new Date();
   const letzterLoeschlauf = await letzterLauf();

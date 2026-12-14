@@ -4,9 +4,9 @@ import type { OeffentlicherBezirk } from "@/lib/oeffentlicherBereich";
 
 export function Bezirkskontakt({ bezirk }: { bezirk: OeffentlicherBezirk }) {
   return <section id="kontakt" aria-labelledby="kontakt-titel" className="scroll-mt-28 rounded-2xl border border-border bg-card px-5 py-7 sm:px-8">
-    <p className="text-sm font-medium text-primary">Ihr BdB im Schulamtsbezirk {bezirk.name}</p>
+    <p className="text-sm font-medium text-primary">Ihre Ansprechpersonen im Schulamtsbezirk {bezirk.name}</p>
     <h2 id="kontakt-titel" className="mt-2 text-2xl font-semibold tracking-tight">Kontakt & Fortbildungsanfragen</h2>
-    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">Sie haben eine Frage oder wünschen sich eine Fortbildung für Ihr Kollegium? Wenden Sie sich an Ihren BdB – auch für eine SchiLf an Ihrer Schule.</p>
+    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">Sie haben eine Frage oder wünschen sich eine Fortbildung für Ihr Kollegium? Wenden Sie sich an Ihr Schulamt oder Ihren BdB – auch für eine SchiLf an Ihrer Schule.</p>
     {bezirk.kontaktEmail ? <>
       <a href={`mailto:${encodeURIComponent(bezirk.kontaktEmail)}`} className="mt-4 inline-block max-w-full break-all text-sm font-medium text-primary underline underline-offset-4">{bezirk.kontaktEmail}</a>
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">

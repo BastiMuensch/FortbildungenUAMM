@@ -20,7 +20,7 @@ import {
 export const metadata = { title: "Veranstaltungsorte" };
 
 export default async function OrtePage() {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const bezirke = await ladeBezirke(user);
 
   const orte = await prisma.veranstaltungsort.findMany({

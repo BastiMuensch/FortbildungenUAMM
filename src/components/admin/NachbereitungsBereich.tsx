@@ -1,3 +1,4 @@
+import { istVerwaltungsRolle } from "@/constants/fortbildung";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 
@@ -23,8 +24,8 @@ export async function NachbereitungsBereich({
   eingebettet?: boolean;
   params?: SuchParameter;
 }) {
-  const user = await requireRole("RVS", "ADMIN", "REFERENT");
-  const istAdmin = (user.role === "RVS" || user.role === "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT", "REFERENT");
+  const istAdmin = istVerwaltungsRolle(user.role);
   const schuljahrParam = Array.isArray(params.schuljahr) ? params.schuljahr[0] : params.schuljahr;
   const laufendes = aktuellesSchuljahr();
   const schuljahr = schuljahrParam === "alle" ? null : parseSchuljahr(schuljahrParam) ?? parseSchuljahr(laufendes)!;

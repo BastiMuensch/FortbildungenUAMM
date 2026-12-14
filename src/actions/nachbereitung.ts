@@ -1,5 +1,6 @@
 "use server";
 
+import { istVerwaltungsRolle } from "@/constants/fortbildung";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -44,7 +45,7 @@ export async function meldeTeilnehmerzahl(
 ): Promise<FormularState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN", "REFERENT");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT", "REFERENT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;
@@ -126,7 +127,7 @@ export async function meldeTeilnehmerzahl(
 
 /** Nimmt eine Meldung zurück, etwa nach einem Zahlendreher. */
 export async function meldungZuruecknehmen(id: string): Promise<void> {
-  const user = await requireRole("RVS", "ADMIN", "REFERENT");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT", "REFERENT");
   const fortbildung = await prisma.fortbildung.findUnique({
     where: { id, AND: [fortbildungScope(user)] },
     select: { organisationsform: true, ende: true, status: true },
@@ -174,7 +175,7 @@ export async function setzeSchilfFibsNachtrag(
   id: string,
   eingetragen: boolean,
 ): Promise<void> {
-  const admin = await requireRole("RVS", "ADMIN");
+  const admin = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const geparst = FibsNachtragSchema.safeParse({ eingetragen });
   if (!geparst.success) return;
 
@@ -231,7 +232,7 @@ export async function setzeTeilnahmebestaetigungsVersand(
   empfaenger: "REFERENTEN" | "TEILNEHMENDE",
   versandt: boolean,
 ): Promise<void> {
-  const admin = await requireRole("RVS", "ADMIN");
+  const admin = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const geparst = BestaetigungsVersandSchema.safeParse({ empfaenger, versandt });
   if (!geparst.success) return;
 
@@ -304,7 +305,7 @@ async function darfTeilnehmerzahlMelden(
   fortbildungId: string,
   organisationsform: string,
 ): Promise<boolean> {
-  if (user.role === "RVS" || user.role === "ADMIN") return darfBearbeiten(user, fortbildungId);
+  if (istVerwaltungsRolle(user.role)) return darfBearbeiten(user, fortbildungId);
   return (
     user.role === "REFERENT" &&
     organisationsform === "SCHILF" &&

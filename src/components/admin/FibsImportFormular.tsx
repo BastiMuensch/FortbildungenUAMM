@@ -80,6 +80,13 @@ export function FibsImportFormular({
             </span>
           </div>
 
+          {state.ergebnis.hinweis ? (
+            <p role="status" className="flex items-start gap-2 border border-amber-600/40 bg-amber-50 p-3 text-sm text-amber-950">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {state.ergebnis.hinweis}
+            </p>
+          ) : null}
+
           {state.ergebnis.zeilen.length === 0 ? (
             <p className="border border-dashed py-10 text-center text-sm text-muted-foreground">
               Keine Treffer.

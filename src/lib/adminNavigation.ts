@@ -47,7 +47,9 @@ export function aktivesMenueziel(pfad: string, params: Pick<URLSearchParams, "ge
     if (ansicht === "eingereicht") return einreichungenUrl(rolle, {});
     if (ansicht === "entwuerfe" || (ansicht === "fibs" && darfFreigeben(rolle))) return `${pfad}?ansicht=${ansicht}`;
   }
-  if (["/admin/auswertung", "/admin/archiv"].includes(pfad)) return "/admin/katalog";
+  // Die Schulamtsstatistik hat für die Verwaltung einen eigenen Menüpunkt.
+  if (pfad === "/admin/statistik" && darfFreigeben(rolle)) return pfad;
+  if (["/admin/auswertung", "/admin/statistik", "/admin/archiv"].includes(pfad)) return "/admin/katalog";
   if (["/admin/referenten", "/admin/bezirke"].includes(pfad)) return "/admin/personen";
   if (["/admin/orte", "/admin/schlagworte", "/admin/unterschriften", "/admin/kontakt", "/admin/import", "/admin/einrichtung", "/admin/texte", "/admin/datensicherung"].includes(pfad)) return "/admin/verwaltung";
   return pfad;
@@ -78,7 +80,7 @@ export function erlaubteAdminRueckkehr(wert: string | string[] | undefined): str
   try {
     const url = new URL(text, "https://intern.invalid");
     if (url.origin !== "https://intern.invalid") return null;
-    if (!["/admin", "/admin/fortbildungen", "/admin/freigaben", "/admin/nachbereitung", "/admin/katalog", "/admin/auswertung", "/admin/kalender"].includes(url.pathname)) return null;
+    if (!["/admin", "/admin/fortbildungen", "/admin/freigaben", "/admin/nachbereitung", "/admin/katalog", "/admin/auswertung", "/admin/statistik", "/admin/kalender"].includes(url.pathname)) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return null;

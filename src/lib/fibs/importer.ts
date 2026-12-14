@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { prisma } from "@/lib/prisma";
 import { bildeSlug } from "@/lib/queries";
-import { schlagwortSchluessel } from "@/lib/schlagwort";
+import { normalisiereSchlagwort, schlagwortSchluessel } from "@/lib/schlagwort";
 import { istSchuljahrAbgelaufen, schuljahrFuerDatum } from "@/lib/schuljahr";
 
 import { basisUrl, holeSuchergebnis, importAktiv } from "./client";
@@ -18,7 +18,8 @@ import type {
   FibsVorschauZeile,
 } from "./types";
 
-const MAX_TREFFER = 100;
+/** Reicht für den Jahresbestand eines Schulamts in einem Lauf. */
+const MAX_TREFFER = 300;
 
 /** Reine Schutzregel, damit Vorschau und schreibender Import gleich entscheiden. */
 export function darfImportSchreiben(
@@ -43,6 +44,9 @@ export function darfImportSchreiben(
  *   - Ein bestehender Datensatz mit `quelle = MANUELL` wird NIE überschrieben.
  *     Was die Redaktion von Hand gepflegt hat, gewinnt immer.
  *   - Importierte Einträge landen als ENTWURF, nicht direkt im Frontend.
+ *   - Das Schlagwort, über das ein Lehrgang gefunden wurde, wird ihm
+ *     angehängt. Darüber ordnet die Schulamtsstatistik ihn seiner Zeile zu
+ *     (StatistikSchlagwort des Bezirks).
  */
 export async function runFibsImport(
   optionen: FibsImportOptionen,
@@ -52,15 +56,18 @@ export async function runFibsImport(
   const dryRun = optionen.dryRun ?? true;
   const maxTreffer = Math.min(optionen.maxTreffer ?? MAX_TREFFER, MAX_TREFFER);
 
-  const suchbegriffe =
+  const suchbegriffe = sortiereSuchbegriffe(
     optionen.suchbegriffe ??
-    (
-      await prisma.schlagwort.findMany({
-        where: { fuerFibsImport: true },
-        orderBy: { name: "asc" },
-        select: { name: true },
-      })
-    ).map((s) => s.name);
+      (
+        await prisma.schlagwort.findMany({
+          where: { fuerFibsImport: true },
+          orderBy: { name: "asc" },
+          select: { name: true },
+        })
+      ).map((s) => s.name),
+    new Set((await prisma.statistikSchlagwort.findMany({ where: { bezirkId: bezirk.id }, select: { normalisiert: true } }))
+      .map((zuordnung) => zuordnung.normalisiert)),
+  );
 
   const job = await prisma.fibsImportJob.create({
     data: { dryRun, suchbegriffe },
@@ -74,13 +81,13 @@ export async function runFibsImport(
       );
     }
 
-    const roh = await sammleLehrgaenge(suchbegriffe, maxTreffer);
+    const { treffer: roh, abgeschnitten } = await sammleLehrgaenge(suchbegriffe, maxTreffer);
     const zeilen: FibsVorschauZeile[] = [];
     let neu = 0;
     let aktualisiert = 0;
     let uebersprungen = 0;
 
-    for (const eintrag of roh) {
+    for (const { lehrgang: eintrag, begriffe: fundbegriffe } of roh) {
       const gemappt = mapFibsLehrgang(eintrag, basisUrl());
 
       if (!gemappt.ok) {
@@ -139,7 +146,7 @@ export async function runFibsImport(
       }
 
       if (!dryRun) {
-        const geschrieben = await schreibe(gemappt.daten, bestehend?.id ?? null, bezirk.id);
+        const geschrieben = await schreibe(gemappt.daten, bestehend?.id ?? null, bezirk.id, fundbegriffe);
         if (!geschrieben) {
           uebersprungen += 1;
           zeilen.push(vorschau(gemappt.daten, "uebersprungen", "Datensatz ist während des Imports abgelaufen und bleibt archiviert"));
@@ -178,6 +185,7 @@ export async function runFibsImport(
       aktualisiert,
       uebersprungen,
       zeilen,
+      ...(abgeschnitten ? { hinweis: `Es wurden mehr als ${maxTreffer} Lehrgänge gefunden. Nur die ersten ${maxTreffer} wurden verarbeitet; bitte den Abgleich mit weniger Suchbegriffen wiederholen.` } : {}),
     };
   } catch (error) {
     const meldung = error instanceof Error ? error.message : "Unbekannter Fehler";
@@ -202,36 +210,57 @@ export async function runFibsImport(
 }
 
 /**
+ * Statistik-Schlagworte des Zielbezirks zuerst, danach die übrigen Begriffe
+ * in der bisherigen Reihenfolge. So stehen die Begriffe, die über die Zeile
+ * im Statistikbogen entscheiden, bei jedem Lehrgang sicher in der Fundliste.
+ */
+export function sortiereSuchbegriffe(begriffe: string[], statistikSchluessel: Set<string>): string[] {
+  const statistik = begriffe.filter((begriff) => statistikSchluessel.has(schlagwortSchluessel(begriff)));
+  return [...statistik, ...begriffe.filter((begriff) => !statistik.includes(begriff))];
+}
+
+/**
  * Sucht zu jedem Begriff und führt die Treffer zusammen.
+ *
+ * Ein Lehrgang behält ALLE Begriffe, mit denen er gefunden wurde. Die
+ * FIBS-Suche ist eine Volltextsuche; welcher Begriff zuerst traf, sagt
+ * deshalb nichts über die richtige Statistikzeile. Trifft ein Lehrgang mehrere
+ * Statistikzeilen, entscheidet das Schulamt in der Statistik selbst.
  *
  * Solange der Import abgeschaltet ist, wird die mitgelieferte Beispieldatei
  * gelesen. Dadurch lässt sich die gesamte Kette — Parser, Mapping, Abgleich,
  * Vorschau — durchspielen, ohne FIBS anzufassen.
  */
-async function sammleLehrgaenge(
+export async function sammleLehrgaenge(
   begriffe: string[],
   maxTreffer: number,
-): Promise<FibsRohLehrgang[]> {
-  const gesehen = new Set<string>();
-  const treffer: FibsRohLehrgang[] = [];
+  holeSeite: (begriff: string) => Promise<string> = async (begriff) => importAktiv() ? holeSuchergebnis(begriff) : beispielSeite(),
+  nurErsterBegriff = !importAktiv(),
+): Promise<{ treffer: Array<{ lehrgang: FibsRohLehrgang; begriffe: string[] }>; abgeschnitten: boolean }> {
+  const nachNummer = new Map<string, { lehrgang: FibsRohLehrgang; begriffe: string[] }>();
+  let abgeschnitten = false;
 
   for (const begriff of begriffe) {
-    const html = importAktiv()
-      ? await holeSuchergebnis(begriff)
-      : await beispielSeite();
+    const html = await holeSeite(begriff);
 
     for (const lehrgang of parseSuchergebnis(html)) {
-      if (gesehen.has(lehrgang.lehrgangsnummer)) continue;
-      gesehen.add(lehrgang.lehrgangsnummer);
-      treffer.push(lehrgang);
-      if (treffer.length >= maxTreffer) return treffer;
+      const bekannt = nachNummer.get(lehrgang.lehrgangsnummer);
+      if (bekannt) {
+        if (!bekannt.begriffe.includes(begriff)) bekannt.begriffe.push(begriff);
+        continue;
+      }
+      if (nachNummer.size >= maxTreffer) {
+        abgeschnitten = true;
+        continue;
+      }
+      nachNummer.set(lehrgang.lehrgangsnummer, { lehrgang, begriffe: [begriff] });
     }
 
     // Ohne echten Abruf bringt jeder weitere Begriff dasselbe Ergebnis.
-    if (!importAktiv()) break;
+    if (nurErsterBegriff) break;
   }
 
-  return treffer;
+  return { treffer: [...nachNummer.values()], abgeschnitten };
 }
 
 async function beispielSeite(): Promise<string> {
@@ -240,7 +269,7 @@ async function beispielSeite(): Promise<string> {
 }
 
 /** Legt an oder aktualisiert — ohne die redaktionellen Felder anzutasten. */
-async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId: string): Promise<boolean> {
+async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId: string, fundbegriffe: string[]): Promise<boolean> {
   // Diese zweite Prüfung schützt auch Aufrufer innerhalb eines langen Imports.
   if (!darfImportSchreiben(daten.beginn, null)) return false;
   const ortId = await findeOrt(daten);
@@ -270,7 +299,17 @@ async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId:
       where: { id, schuljahr: schuljahrFuerDatum(daten.beginn), aufbewahrenBis: { gt: new Date() } },
       data: basis,
     });
-    return aktualisiert.count === 1;
+    if (aktualisiert.count !== 1) return false;
+    // Auch ein früher importierter Lehrgang erhält seine Fundschlagworte nach.
+    for (const begriff of fundbegriffe) {
+      const schlagwortId = await fundSchlagwortId(begriff);
+      await prisma.fortbildungSchlagwort.upsert({
+        where: { fortbildungId_schlagwortId: { fortbildungId: id, schlagwortId } },
+        update: {},
+        create: { fortbildungId: id, schlagwortId },
+      });
+    }
+    return true;
   }
 
   const angelegt = await prisma.fortbildung.create({
@@ -282,7 +321,8 @@ async function schreibe(daten: GemappteFortbildung, id: string | null, bezirkId:
       status: "ENTWURF",
       slug: `fibs-${crypto.randomUUID()}`,
       schlagworte: {
-        create: (await pflichtSchlagwortIds(bezirkId)).map((schlagwortId) => ({ schlagwortId })),
+        create: [...new Set([...(await pflichtSchlagwortIds(bezirkId)), ...(await Promise.all(fundbegriffe.map(fundSchlagwortId)))])]
+          .map((schlagwortId) => ({ schlagwortId })),
       },
     },
     select: { id: true },
@@ -331,6 +371,18 @@ async function findeOrt(daten: GemappteFortbildung): Promise<string> {
   throw new Error(
     "Es ist kein Online-Veranstaltungsort angelegt. Bitte den Seed ausführen.",
   );
+}
+
+/** Das Schlagwort des Suchbegriffs; es existiert in aller Regel bereits. */
+async function fundSchlagwortId(begriff: string): Promise<string> {
+  const name = normalisiereSchlagwort(begriff);
+  const schlagwort = await prisma.schlagwort.upsert({
+    where: { normalisiert: schlagwortSchluessel(name) },
+    update: {},
+    create: { name, normalisiert: schlagwortSchluessel(name) },
+    select: { id: true },
+  });
+  return schlagwort.id;
 }
 
 async function pflichtSchlagwortIds(bezirkId: string): Promise<string[]> {

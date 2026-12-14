@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { auditLog } from "@/lib/audit";
 import { AuthError, requireRole } from "@/lib/auth";
-import { BEZIRKS_ROLLEN, rolleLabel } from "@/constants/fortbildung";
+import { BEZIRKS_ROLLEN, rolleLabel, type BezirksRolle } from "@/constants/fortbildung";
 import { normalisiereSchlagwortListe } from "@/lib/schlagwort";
 import { prisma } from "@/lib/prisma";
 import { generiereSchulamtKuerzel, pruefeSchulamtKuerzel } from "@/lib/schulamtKuerzel";
@@ -26,8 +26,8 @@ const BdbSchema = z.object({
   name: z.string().trim().min(2, "Bitte einen Namen angeben.").max(120),
   bezirkIds: z.array(z.string().uuid()).min(1, "Mindestens einen Bezirk zuordnen."),
   aktiv: z.boolean(),
-  /** Nur beim Anlegen ausgewertet; ein bestehendes Konto behält seine Rolle. */
-  rolle: z.enum(BEZIRKS_ROLLEN),
+  /** BdB oder Schulamt; die RvS kann zwischen beiden wechseln, nie zur RvS. */
+  rolle: z.enum(BEZIRKS_ROLLEN).nullable(),
 });
 
 /** RvS verwaltet die Bezirke und die Zuständigkeiten der BdBs zentral. */
@@ -72,7 +72,8 @@ export async function speichereBezirk(
 
 /**
  * Legt ein BdB- oder Schulamtskonto an oder aktualisiert dessen
- * Bezirkszuständigkeiten. Die Rolle wird nur beim Anlegen gewählt.
+ * Bezirkszuständigkeiten. Zwischen BdB und Schulamt kann die RvS wechseln;
+ * der Versionssprung beendet dabei alle laufenden Sitzungen des Kontos.
  */
 export async function speichereBdb(
   userId: string | null,
@@ -89,7 +90,8 @@ export async function speichereBdb(
     name: formData.get("name")?.toString() ?? "",
     bezirkIds: formData.getAll("bezirkIds").map(String),
     aktiv: formData.get("aktiv") === "on",
-    rolle: formData.get("rolle")?.toString() || "ADMIN",
+    // Fehlt das Feld, bleibt ein bestehendes Konto in seiner Rolle; neue Konten werden BdB.
+    rolle: formData.get("rolle")?.toString() || null,
   });
   if (!daten.success) return { fehler: { _: daten.error.issues[0]?.message ?? "Eingabe ungültig." } };
   const anzahl = await prisma.bezirk.count({ where: { id: { in: daten.data.bezirkIds }, aktiv: true } });
@@ -101,11 +103,12 @@ export async function speichereBdb(
     if (ziel.role === "RVS") return { fehler: { _: "Ein RvS-Konto darf hier nicht herabgestuft werden." } };
     if (!istBezirksRolle(ziel.role)) return { fehler: { _: "Hier können nur bestehende BdB- und Schulamtskonten bearbeitet werden." } };
   }
+  const rolle = daten.data.rolle ?? (ziel && istBezirksRolle(ziel.role) ? ziel.role as BezirksRolle : "ADMIN");
   let konto;
   try {
     konto = userId
-      ? await prisma.user.update({ where: { id: userId }, data: { email: daten.data.email, name: daten.data.name, isActive: daten.data.aktiv, bezirke: { set: daten.data.bezirkIds.map((id) => ({ id })) }, sessionVersion: { increment: 1 } } })
-      : await prisma.user.create({ data: { email: daten.data.email, name: daten.data.name, role: daten.data.rolle, isActive: daten.data.aktiv, bezirke: { connect: daten.data.bezirkIds.map((id) => ({ id })) } } });
+      ? await prisma.user.update({ where: { id: userId }, data: { email: daten.data.email, name: daten.data.name, role: rolle, isActive: daten.data.aktiv, bezirke: { set: daten.data.bezirkIds.map((id) => ({ id })) }, sessionVersion: { increment: 1 } } })
+      : await prisma.user.create({ data: { email: daten.data.email, name: daten.data.name, role: rolle, isActive: daten.data.aktiv, bezirke: { connect: daten.data.bezirkIds.map((id) => ({ id })) } } });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
       return { fehler: { email: "Diese E-Mail-Adresse wird bereits verwendet." } };
@@ -113,7 +116,7 @@ export async function speichereBdb(
     throw error;
   }
   if (!userId) await erzeugeZugangstoken(konto.id, "EINLADUNG", { wiederAnzeigen: true });
-  await auditLog({ userId: rvs.id, aktion: userId ? "UPDATE" : "CREATE", entitaet: "User", entitaetId: konto.id, details: { rolle: ziel?.role ?? daten.data.rolle, bezirkIds: daten.data.bezirkIds } });
+  await auditLog({ userId: rvs.id, aktion: userId ? "UPDATE" : "CREATE", entitaet: "User", entitaetId: konto.id, details: { rolle, ...(ziel && ziel.role !== rolle ? { vorherigeRolle: ziel.role } : {}), bezirkIds: daten.data.bezirkIds } });
   revalidatePath("/admin/bezirke");
   return { erfolg: true, meldung: userId ? "Konto gespeichert." : `${rolleLabel(konto.role)}-Konto ${konto.email} angelegt. Der Einladungslink ist unten beim Konto gespeichert.` };
 }

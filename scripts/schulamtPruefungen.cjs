@@ -70,8 +70,16 @@ const formular = (werte) => {
     assert.ok((await speichereBdb(null, {}, formular({ email: `${prefix}-x@test.invalid`, name: "Falsche Rolle", aktiv: "on", rolle: "RVS", bezirkIds: [A] }))).fehler?._,
       "Über die Einladung entsteht kein Regierungskonto");
     assert.equal(await prisma.user.count({ where: { email: `${prefix}-x@test.invalid` } }), 0);
-    // Beim Bearbeiten bleibt die Rolle, auch wenn das Formular eine andere nennt.
+    // Die RvS kann zwischen BdB und Schulamt wechseln; der Wechsel beendet Sitzungen.
+    const versionVorher = schulamt.sessionVersion;
     assert.equal((await speichereBdb(schulamt.id, {}, formular({ email: schulamt.email, name: "Schulamt A", aktiv: "on", rolle: "ADMIN", bezirkIds: [A] }))).erfolg, true);
+    schulamt = await prisma.user.findUniqueOrThrow({ where: { id: schulamt.id } });
+    assert.equal(schulamt.role, "ADMIN");
+    assert.ok(schulamt.sessionVersion > versionVorher);
+    // Ohne Rollenfeld bleibt die bisherige Rolle; RVS ist nie wählbar.
+    assert.equal((await speichereBdb(schulamt.id, {}, formular({ email: schulamt.email, name: "Schulamt A", aktiv: "on", rolle: "SCHULAMT", bezirkIds: [A] }))).erfolg, true);
+    assert.equal((await speichereBdb(schulamt.id, {}, formular({ email: schulamt.email, name: "Schulamt A", aktiv: "on", bezirkIds: [A] }))).erfolg, true);
+    assert.ok((await speichereBdb(schulamt.id, {}, formular({ email: schulamt.email, name: "Schulamt A", aktiv: "on", rolle: "RVS", bezirkIds: [A] }))).fehler?._);
     schulamt = await prisma.user.findUniqueOrThrow({ where: { id: schulamt.id } });
     assert.equal(schulamt.role, "SCHULAMT");
     assert.equal((await erzeugeBdbZugangslink(schulamt.id)).erfolg, true);
@@ -172,6 +180,10 @@ const formular = (werte) => {
       ["SCHULPAEDAGOGIK", 1, true, 42, schulamt.id]);
     assert.ok((await speichereStatistikAngaben(inA.id, {}, formular({ kategorie: "NEUE_MEDIEN", tage: "", teilnehmer: "" }))).fehler?.kategorie, "SchiLf-Zeile passt nicht zu RLFB");
     assert.ok((await speichereStatistikAngaben(inA.id, {}, formular({ kategorie: "", tage: "0,7", teilnehmer: "" }))).fehler?.tage);
+    assert.ok((await speichereStatistikAngaben(inA.id, {}, formular({ kategorie: "", tage: "0", teilnehmer: "" }))).fehler?.tage);
+    assert.equal((await speichereStatistikAngaben(inA.id, {}, formular({ kategorie: "SCHULPAEDAGOGIK", tage: "1,5", inklusion: "on", teilnehmer: "" }))).erfolg, true, "drei Nachmittage = 1,5 Tage");
+    assert.equal((await prisma.fortbildung.findUniqueOrThrow({ where: { id: inA.id } })).statistikTage, 1.5);
+    assert.equal((await speichereStatistikAngaben(inA.id, {}, formular({ kategorie: "SCHULPAEDAGOGIK", tage: "1", inklusion: "on", teilnehmer: "" }))).erfolg, true);
     assert.ok((await speichereStatistikAngaben(inB.id, {}, formular({ kategorie: "SONSTIGE", tage: "", teilnehmer: "1" }))).fehler?._, "fremdes Schulamt");
     assert.equal((await prisma.fortbildung.findUniqueOrThrow({ where: { id: inB.id } })).tnTatsaechlich, 99);
     assert.ok((await speichereStatistikAngaben(kuenftig.id, {}, formular({ kategorie: "SONSTIGE", tage: "", teilnehmer: "5" }))).fehler?.teilnehmer, "keine Teilnehmerzahl vor dem Termin");
@@ -188,6 +200,9 @@ const formular = (werte) => {
     assert.ok((await speichereStatistikNachtrag(null, {}, formular({ ...nachtrag, datum: "2026-02-30" }))).fehler?.datum);
     assert.equal((await speichereStatistikNachtrag(angelegt.id, {}, formular({ ...nachtrag, datum: "2026-12-31", thema: "Sammelmeldung der Schulen" }))).erfolg, true);
     assert.equal((await prisma.statistikNachtrag.findUniqueOrThrow({ where: { id: angelegt.id } })).datum.toISOString(), "2026-12-31T00:00:00.000Z");
+    assert.equal((await speichereStatistikNachtrag(angelegt.id, {}, formular({ ...nachtrag, datum: "2026-12-31", thema: "Sammelmeldung der Schulen", mehrereTermine: "on" }))).erfolg, true);
+    assert.equal((await prisma.statistikNachtrag.findUniqueOrThrow({ where: { id: angelegt.id } })).mehrereTermine, true);
+    assert.equal((await speichereStatistikNachtrag(angelegt.id, {}, formular({ ...nachtrag, datum: "2026-12-31", thema: "Sammelmeldung der Schulen" }))).erfolg, true);
     const fremderNachtrag = await prisma.statistikNachtrag.create({ data: { bezirkId: B, jahr: 2026, bogen: "LFB", kategorie: "SONSTIGE", tage: 1, teilnehmer: 500 } });
     assert.ok((await speichereStatistikNachtrag(fremderNachtrag.id, {}, formular(nachtrag))).fehler?._, "fremder Nachtrag lässt sich nicht in den eigenen Bezirk ziehen");
     await assert.rejects(loescheStatistikNachtrag(fremderNachtrag.id));

@@ -50,17 +50,27 @@ export interface StatistikVeranstaltung {
   tageBerechnet: number;
   inklusion: boolean;
   teilnehmer: number | null;
+  /** Schlagworte mehrerer Zeilen: von Hand wählen. */
+  kategorieMehrdeutig: boolean;
+  /** Lange Reihe mit geschätzter Dauer. */
+  dauerPruefen: boolean;
+  /** Gleicher Tag und Titel wie ein anderer Eintrag, nicht automatisch auflösbar. */
+  moeglicheDublette: boolean;
+  /** FIBS-Entwurf, der wegen eines gepflegten Eintrags nicht zählt. */
+  alsDubletteAusgelassen: boolean;
+  ausFibs: boolean;
 }
 
 export function StatistikVeranstaltungen({ veranstaltungen }: { veranstaltungen: StatistikVeranstaltung[] }) {
   const [nurOffene, setNurOffene] = useState(false);
-  const offen = (v: StatistikVeranstaltung) => v.teilnehmer === null || (!v.kategorieGesetzt && !v.kategorieAutomatisch);
+  const offen = (v: StatistikVeranstaltung) => !v.alsDubletteAusgelassen &&
+    (v.teilnehmer === null || (!v.kategorieGesetzt && !v.kategorieAutomatisch) || v.dauerPruefen || v.moeglicheDublette);
   const sichtbar = nurOffene ? veranstaltungen.filter(offen) : veranstaltungen;
   return (
     <div className="space-y-3">
       <label className="flex items-center gap-2 text-sm print:hidden">
         <input type="checkbox" checked={nurOffene} onChange={(ereignis) => setNurOffene(ereignis.target.checked)} />
-        Nur Veranstaltungen ohne Zeile oder ohne Teilnehmerzahl zeigen ({veranstaltungen.filter(offen).length})
+        Nur offene Punkte zeigen: ohne Zeile, ohne Teilnehmerzahl, Dauer prüfen oder vermutlich doppelt ({veranstaltungen.filter(offen).length})
       </label>
       {sichtbar.length === 0 ? <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Keine Veranstaltungen in dieser Ansicht.</p> : (
         <div className="overflow-x-auto rounded-xl border bg-card">
@@ -94,16 +104,19 @@ function VeranstaltungsZeile({ veranstaltung: v }: { veranstaltung: StatistikVer
       <th scope="row" className="min-w-56 text-left font-normal">
         <Link href={v.detailUrl} className="font-medium underline decoration-border underline-offset-4 hover:decoration-primary">{v.titel}</Link>
         <span className="mt-1 block text-xs text-muted-foreground">{v.datum} · {v.bogen === "LFB" ? "RLFB" : "SchiLf"}{v.bezirkName ? ` · ${v.bezirkName}` : ""}</span>
-        <span className="block text-xs text-muted-foreground">{v.ort}</span>
+        <span className="block text-xs text-muted-foreground">{v.ort}{v.ausFibs ? " · aus FIBS übernommen" : ""}</span>
+        {v.alsDubletteAusgelassen ? <span className="mt-1 block text-xs font-medium text-muted-foreground">Zählt nicht: dieselbe Veranstaltung ist schon von Hand gepflegt.</span> : null}
+        {v.moeglicheDublette ? <span className="mt-1 block text-xs font-medium text-amber-800">Vermutlich doppelt erfasst (gleicher Tag und Titel).</span> : null}
+        {v.dauerPruefen ? <span className="mt-1 block text-xs font-medium text-amber-800">Dauer prüfen: aus Beginn und Ende geschätzt.</span> : null}
       </th>
       <td className="text-left">
         <select form={formId} name="kategorie" defaultValue={v.kategorieGesetzt} aria-label={`Zeile für ${v.titel}`} className={`${auswahlKlasse} ${ohneZeile ? "border-amber-600" : ""}`}>
-          <option value="">{automatik ? `Automatisch: ${automatik}` : "Noch keine Zeile"}</option>
+          <option value="">{automatik ? `Automatisch: ${automatik}` : v.kategorieMehrdeutig ? "Mehrdeutig: bitte wählen" : "Noch keine Zeile"}</option>
           {kategorien.map((kategorie) => <option key={kategorie.value} value={kategorie.value}>{kategorie.label}</option>)}
         </select>
       </td>
       <td className="text-left">
-        <select form={formId} name="tage" defaultValue={v.tageGesetzt === null ? "" : String(v.tageGesetzt)} aria-label={`Dauer von ${v.titel}`} className={`${auswahlKlasse} min-w-44`}>
+        <select form={formId} name="tage" defaultValue={v.tageGesetzt === null ? "" : String(v.tageGesetzt)} aria-label={`Dauer von ${v.titel}`} className={`${auswahlKlasse} min-w-44 ${v.dauerPruefen ? "border-amber-600" : ""}`}>
           <option value="">Automatisch: {tageText(v.tageBerechnet)}</option>
           {STATISTIK_TAGE_AUSWAHL.map((eintrag) => <option key={eintrag.tage} value={eintrag.tage}>{eintrag.label}</option>)}
           {[6, 7, 8, 9, 10].map((tage) => <option key={tage} value={tage}>{tage} Tage</option>)}
@@ -141,6 +154,7 @@ export interface StatistikNachtragAnzeige {
   teilnehmer: number;
   davonWochenende: number;
   inklusion: boolean;
+  mehrereTermine: boolean;
   /** ISO-Kalendertag oder leer. */
   datum: string;
   thema: string;
@@ -175,7 +189,7 @@ function NachtragEintrag({ nachtrag, bezirke, jahr, mehrereBezirke }: { nachtrag
       <details>
         <summary className="cursor-pointer">
           <span className="font-medium">{nachtrag.thema || kategorie}</span>
-          <span className="text-muted-foreground"> · {nachtrag.bogen === "LFB" ? "Lokale Fortbildung" : "SchiLf"} · {kategorie} · {nachtrag.anzahl} × {tageText(nachtrag.tage)} · {nachtrag.teilnehmer.toLocaleString("de-DE")} Teilnehmende{nachtrag.inklusion ? " · Inklusion" : ""}{mehrereBezirke ? ` · ${nachtrag.bezirkName}` : ""}</span>
+          <span className="text-muted-foreground"> · {nachtrag.bogen === "LFB" ? "Lokale Fortbildung" : "SchiLf"} · {kategorie} · {nachtrag.anzahl} × {tageText(nachtrag.tage)}{nachtrag.mehrereTermine ? " an mehreren Terminen" : ""} · {nachtrag.teilnehmer.toLocaleString("de-DE")} Teilnehmende{nachtrag.inklusion ? " · Inklusion" : ""}{mehrereBezirke ? ` · ${nachtrag.bezirkName}` : ""}</span>
         </summary>
         <NachtragFormular nachtrag={nachtrag} bezirke={bezirke} jahr={jahr} />
         <form action={loescheStatistikNachtrag.bind(null, nachtrag.id)} className="mt-3">
@@ -217,7 +231,7 @@ function NachtragFormular({ nachtrag, bezirke, jahr }: { nachtrag: StatistikNach
         </label>
         <label className={feld} htmlFor={`${basis}-tage`}>Dauer je Veranstaltung (Tage)
           <Input id={`${basis}-tage`} name="tage" inputMode="decimal" required defaultValue={nachtrag ? String(nachtrag.tage).replace(".", ",") : "0,5"} />
-          <span className="block text-xs font-normal text-muted-foreground">0,5 = Halbtag, sonst ganze Tage.</span>
+          <span className="block text-xs font-normal text-muted-foreground">In halben Tagen: 0,5 = Halbtag, 1,5 = drei Nachmittage.</span>
         </label>
         <label className={feld} htmlFor={`${basis}-anzahl`}>Anzahl Veranstaltungen
           <Input id={`${basis}-anzahl`} name="anzahl" inputMode="numeric" required defaultValue={nachtrag?.anzahl ?? 1} />
@@ -227,11 +241,15 @@ function NachtragFormular({ nachtrag, bezirke, jahr }: { nachtrag: StatistikNach
           <Input id={`${basis}-teilnehmer`} name="teilnehmer" inputMode="numeric" required defaultValue={nachtrag?.teilnehmer ?? ""} />
           <span className="block text-xs font-normal text-muted-foreground">Summe über alle zusammengefassten Veranstaltungen.</span>
         </label>
-        {bogen === "SCHILF" ? (
+        {bogen === "SCHILF" ? (<>
           <label className={feld} htmlFor={`${basis}-wochenende`}>davon am Wochenende
             <Input id={`${basis}-wochenende`} name="davonWochenende" inputMode="numeric" defaultValue={nachtrag?.davonWochenende ?? 0} />
           </label>
-        ) : (
+          <label className="flex items-start gap-2 self-end pb-2 text-sm font-medium">
+            <input type="checkbox" name="mehrereTermine" defaultChecked={nachtrag?.mehrereTermine ?? false} className="mt-1" />
+            <span>An mehreren Terminen <span className="block text-xs font-normal text-muted-foreground">z. B. mehrere Nachmittage zu einer Thematik: zählt als „mehrtägig“</span></span>
+          </label>
+        </>) : (
           <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium">
             <input type="checkbox" name="inklusion" defaultChecked={nachtrag?.inklusion ?? false} /> Thema Inklusion
           </label>

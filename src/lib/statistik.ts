@@ -52,6 +52,8 @@ export interface StatistikNachtragZeile {
   teilnehmer: number;
   davonWochenende: number;
   inklusion: boolean;
+  /** SchiLf an mehreren Tagen oder Nachmittagen zu einer Thematik. */
+  mehrereTermine: boolean;
   datum: Date | null;
   thema: string | null;
   ort: string | null;
@@ -75,9 +77,24 @@ export interface StatistikPosten {
   kategorie: string | null;
   /** Wurde die Zeile aus einem Schlagwort abgeleitet statt ausdrücklich gewählt? */
   kategorieAusSchlagwort: boolean;
+  /** Schlagworte passen zu mehreren Zeilen; das Schulamt muss wählen. */
+  kategorieMehrdeutig: boolean;
   tage: number;
   /** Wurde die Dauer aus Beginn und Ende berechnet? */
   tageBerechnet: boolean;
+  /** Findet an mehreren Kalendertagen statt (Reihe oder mehrtägige Veranstaltung). */
+  mehrereTermine: boolean;
+  /** Berechnete Dauer einer langen Reihe: bitte die tatsächlichen Tage eintragen. */
+  dauerPruefen: boolean;
+  /** Gleicher Tag und gleicher Titel wie ein anderer Eintrag: vermutlich doppelt erfasst. */
+  moeglicheDublette: boolean;
+  /**
+   * FIBS-Entwurf, der dieselbe Veranstaltung wie ein von Hand gepflegter
+   * Eintrag ist: wird nicht gezählt, damit nichts doppelt in die Meldung geht.
+   */
+  alsDubletteAusgelassen: boolean;
+  /** Aus FIBS übernommener, noch nicht freigegebener Eintrag. */
+  ausFibs: boolean;
   klasse: Dauerklasse;
   anzahl: number;
   /** null = Teilnehmerzahl noch nicht gemeldet. */
@@ -138,9 +155,10 @@ export function leseStatistikJahr(wert: string | string[] | undefined, jetzt = n
  * Dauer in Tagen aus Beginn und Ende.
  *
  * Am selben Berliner Kalendertag: bis einschließlich fünf Stunden ein Halbtag,
- * sonst ein Tag. Über mehrere Kalendertage: die Zahl der berührten Tage. Das
- * Schulamt kann den Wert je Veranstaltung überschreiben, etwa bei einer Reihe
- * mit freien Tagen dazwischen.
+ * sonst ein Tag. Über mehrere Kalendertage: die Zahl der berührten Tage. Eine
+ * Veranstaltung kennt nur Beginn und Ende; bei einer Reihe mit freien Tagen
+ * dazwischen ist dieser Wert deshalb zu hoch. Das Schulamt trägt dann die
+ * tatsächliche Dauer ein, siehe `dauerPruefen`.
  */
 export function berechneTage(beginn: Date, ende: Date): number {
   const ersterTag = berlinIsoDatum(beginn);
@@ -153,6 +171,37 @@ export function berechneTage(beginn: Date, ende: Date): number {
   return Math.max(1, tage);
 }
 
+/** Berührt die Veranstaltung mehr als einen Berliner Kalendertag? */
+export function hatMehrereTermine(beginn: Date, ende: Date): boolean {
+  return berlinIsoDatum(beginn) !== berlinIsoDatum(ende);
+}
+
+/** Vergleichsform eines Titels für den Dublettenhinweis. */
+function titelSchluessel(titel: string): string {
+  return titel.toLocaleLowerCase("de").normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+}
+
+/** Gleicher Titel oder einer steckt vollständig im anderen (FIBS kürzt gern). */
+export function titelGleich(a: string, b: string): boolean {
+  const x = titelSchluessel(a);
+  const y = titelSchluessel(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [kurz, lang] = x.length <= y.length ? [x, y] : [y, x];
+  return kurz.length >= 12 && lang.includes(kurz);
+}
+
+/**
+ * Spalte des SchiLf-Bogens. „Mehrtägig“ heißt dort ausdrücklich auch „an
+ * mehreren Nachmittagen zu einer Thematik“ — zwei Nachmittage sind zusammen
+ * ein Tag, gehören aber nicht unter „ganztägig“.
+ */
+export function schilfSpalte(tage: number, mehrereTermine: boolean): "halbtaegig" | "ganztaegig" | "mehrtaegig" {
+  if (mehrereTermine || tage > 1) return "mehrtaegig";
+  return tage <= 0.5 ? "halbtaegig" : "ganztaegig";
+}
+
+/** Halbe Tage zählen zur nächsten vollen Spalte: 1,5 Tage stehen unter „2 Tage“. */
 export function dauerklasse(tage: number): Dauerklasse {
   if (tage <= 0.5) return "HALB";
   const volle = Math.ceil(tage);
@@ -175,24 +224,28 @@ export function zaehltFuerStatistik(termin: Pick<StatistikTermin, "status" | "qu
   return termin.quelle === "FIBS_IMPORT" && termin.status === "ENTWURF";
 }
 
-/** Ausdrücklich gewählte Zeile gewinnt, sonst entscheidet das erste passende Schlagwort. */
+/**
+ * Ausdrücklich gewählte Zeile gewinnt, sonst entscheidet das Schlagwort.
+ *
+ * Passen die Schlagworte zu mehreren Zeilen (etwa weil die FIBS-Volltextsuche
+ * einen Lehrgang unter zwei Begriffen fand), wird NICHT geraten: Die
+ * Veranstaltung bleibt ohne Zeile und ist als mehrdeutig markiert.
+ */
 export function ermittleKategorie(
   termin: Pick<StatistikTermin, "statistikKategorie" | "schlagworte" | "bezirkId">,
   bogen: StatistikBogen,
   zuordnungen: SchlagwortZuordnung[],
-): { kategorie: string | null; ausSchlagwort: boolean } {
+): { kategorie: string | null; ausSchlagwort: boolean; mehrdeutig: boolean } {
   if (termin.statistikKategorie && istStatistikKategorie(bogen, termin.statistikKategorie)) {
-    return { kategorie: termin.statistikKategorie, ausSchlagwort: false };
+    return { kategorie: termin.statistikKategorie, ausSchlagwort: false, mehrdeutig: false };
   }
   const schluessel = new Set(termin.schlagworte.map(schlagwortSchluessel));
-  // Reihenfolge des Bogens, damit das Ergebnis bei mehreren Treffern stabil ist.
-  for (const { value } of STATISTIK_KATEGORIEN[bogen]) {
-    const treffer = zuordnungen.some((zuordnung) =>
+  const treffer = STATISTIK_KATEGORIEN[bogen].filter(({ value }) =>
+    zuordnungen.some((zuordnung) =>
       zuordnung.bezirkId === termin.bezirkId && zuordnung.bogen === bogen &&
-      zuordnung.kategorie === value && schluessel.has(zuordnung.normalisiert));
-    if (treffer) return { kategorie: value, ausSchlagwort: true };
-  }
-  return { kategorie: null, ausSchlagwort: false };
+      zuordnung.kategorie === value && schluessel.has(zuordnung.normalisiert)));
+  if (treffer.length === 1) return { kategorie: treffer[0]!.value, ausSchlagwort: true, mehrdeutig: false };
+  return { kategorie: null, ausSchlagwort: false, mehrdeutig: treffer.length > 1 };
 }
 
 export function erstelleStatistik(eingabe: {
@@ -208,12 +261,15 @@ export function erstelleStatistik(eingabe: {
   for (const termin of eingabe.termine) {
     const bogen = bogenFuerOrganisationsform(termin.organisationsform);
     if (!bogen || !zaehltFuerStatistik(termin, jetzt)) continue;
-    const { kategorie, ausSchlagwort } = ermittleKategorie(termin, bogen, eingabe.zuordnungen);
+    const { kategorie, ausSchlagwort, mehrdeutig } = ermittleKategorie(termin, bogen, eingabe.zuordnungen);
     const gesetzt = termin.statistikTage !== null && termin.statistikTage > 0;
     const tage = gesetzt ? termin.statistikTage! : berechneTage(termin.beginn, termin.ende);
+    const mehrereTermine = hatMehrereTermine(termin.beginn, termin.ende);
     posten.push({
       herkunft: "PORTAL", id: termin.id, bezirkId: termin.bezirkId, bogen, kategorie,
-      kategorieAusSchlagwort: ausSchlagwort, tage, tageBerechnet: !gesetzt, klasse: dauerklasse(tage),
+      kategorieAusSchlagwort: ausSchlagwort, kategorieMehrdeutig: mehrdeutig, tage, tageBerechnet: !gesetzt, mehrereTermine,
+      dauerPruefen: !gesetzt && tage > 5, moeglicheDublette: false, alsDubletteAusgelassen: false,
+      ausFibs: termin.quelle === "FIBS_IMPORT" && termin.status === "ENTWURF", klasse: dauerklasse(tage),
       anzahl: 1, teilnehmer: termin.tnTatsaechlich, kurseinheiten: (termin.tnTatsaechlich ?? 0) * tage,
       wochenende: montagIndex(termin.beginn) >= 5 ? 1 : 0, inklusion: termin.inklusion,
       datum: termin.beginn, thema: termin.titel, ort: termin.ort,
@@ -226,14 +282,43 @@ export function erstelleStatistik(eingabe: {
     posten.push({
       herkunft: "NACHTRAG", id: nachtrag.id, bezirkId: nachtrag.bezirkId, bogen,
       kategorie: istStatistikKategorie(bogen, nachtrag.kategorie) ? nachtrag.kategorie : null,
-      kategorieAusSchlagwort: false, tage: nachtrag.tage, tageBerechnet: false, klasse: dauerklasse(nachtrag.tage),
+      kategorieAusSchlagwort: false, kategorieMehrdeutig: false, tage: nachtrag.tage, tageBerechnet: false,
+      mehrereTermine: bogen === "SCHILF" && nachtrag.mehrereTermine, dauerPruefen: false, moeglicheDublette: false, alsDubletteAusgelassen: false, ausFibs: false, klasse: dauerklasse(nachtrag.tage),
       anzahl: nachtrag.anzahl, teilnehmer: nachtrag.teilnehmer, kurseinheiten: nachtrag.teilnehmer * nachtrag.tage,
       wochenende: Math.min(nachtrag.davonWochenende, nachtrag.anzahl), inklusion: nachtrag.inklusion,
       datum: nachtrag.datum, thema: nachtrag.thema ?? "", ort: nachtrag.ort ?? "",
     });
   }
 
-  const zugeordnet = posten.filter((eintrag) => eintrag.kategorie !== null);
+  // Dieselbe Veranstaltung kann von Hand erfasst UND aus FIBS übernommen sein
+  // (ohne FIBS-Nummer am Handeintrag erkennt der Import sie nicht). Gleiches
+  // Schulamt, gleicher Bogen, gleicher Tag und gleicher oder enthaltener Titel
+  // gelten als dieselbe Veranstaltung. Gibt es dazu einen gepflegten Eintrag,
+  // zählt nur dieser; die FIBS-Entwürfe bleiben sichtbar, zählen aber nicht.
+  // Was sich so nicht auflösen lässt, wird nur markiert.
+  const tage = new Map<string, StatistikPosten[]>();
+  for (const eintrag of posten) {
+    if (eintrag.herkunft !== "PORTAL" || !eintrag.datum) continue;
+    const schluessel = [eintrag.bezirkId, eintrag.bogen, berlinIsoDatum(eintrag.datum)].join("|");
+    tage.set(schluessel, [...(tage.get(schluessel) ?? []), eintrag]);
+  }
+  for (const eintraege of tage.values()) {
+    for (let i = 0; i < eintraege.length; i += 1) {
+      for (let j = i + 1; j < eintraege.length; j += 1) {
+        if (!titelGleich(eintraege[i]!.thema, eintraege[j]!.thema)) continue;
+        const paar = [eintraege[i]!, eintraege[j]!];
+        const gepflegt = paar.filter((eintrag) => !eintrag.ausFibs);
+        if (gepflegt.length === 1) {
+          for (const eintrag of paar) if (eintrag.ausFibs) eintrag.alsDubletteAusgelassen = true;
+        } else {
+          for (const eintrag of paar) eintrag.moeglicheDublette = true;
+        }
+      }
+    }
+  }
+
+  const gezaehlt = posten.filter((eintrag) => !eintrag.alsDubletteAusgelassen);
+  const zugeordnet = gezaehlt.filter((eintrag) => eintrag.kategorie !== null);
 
   // --- Bogen „Fortbildungsveranstaltungen der Staatlichen Schulämter“ ---
   const lfbZeilen: BogenZeile[] = STATISTIK_KATEGORIEN.LFB.map(({ value, label }) => {
@@ -264,9 +349,7 @@ export function erstelleStatistik(eingabe: {
     const zeile: SchilfZeile = { kategorie: value, label, halbtaegig: 0, ganztaegig: 0, mehrtaegig: 0, wochenende: 0, teilnehmer: 0, kurseinheiten: 0 };
     for (const eintrag of zugeordnet) {
       if (eintrag.bogen !== "SCHILF" || eintrag.kategorie !== value) continue;
-      if (eintrag.tage <= 0.5) zeile.halbtaegig += eintrag.anzahl;
-      else if (eintrag.tage <= 1) zeile.ganztaegig += eintrag.anzahl;
-      else zeile.mehrtaegig += eintrag.anzahl;
+      zeile[schilfSpalte(eintrag.tage, eintrag.mehrereTermine)] += eintrag.anzahl;
       zeile.wochenende += eintrag.wochenende;
       zeile.teilnehmer += eintrag.teilnehmer ?? 0;
       zeile.kurseinheiten += eintrag.kurseinheiten;
@@ -281,11 +364,11 @@ export function erstelleStatistik(eingabe: {
   }), { kategorie: "GESAMT", label: "Gesamt", halbtaegig: 0, ganztaegig: 0, mehrtaegig: 0, wochenende: 0, teilnehmer: 0, kurseinheiten: 0 });
 
   // --- Liste „lokale Fortbildungen zum Thema Inklusion“ ---
-  const inklusion = posten
+  const inklusion = gezaehlt
     .filter((eintrag) => eintrag.bogen === "LFB" && eintrag.inklusion)
     .sort((a, b) => (a.datum?.getTime() ?? Infinity) - (b.datum?.getTime() ?? Infinity) || a.thema.localeCompare(b.thema, "de"));
 
-  const portal = posten.filter((eintrag) => eintrag.herkunft === "PORTAL");
+  const portal = gezaehlt.filter((eintrag) => eintrag.herkunft === "PORTAL");
   return {
     jahr: eingabe.jahr,
     jetzt,
@@ -297,8 +380,16 @@ export function erstelleStatistik(eingabe: {
     offen: {
       /** Fehlen in den Bögen, bis eine Zeile gewählt oder ein Schlagwort zugeordnet ist. */
       ohneKategorie: portal.filter((eintrag) => eintrag.kategorie === null).length,
+      /** Davon: Schlagworte mehrerer Zeilen, bitte von Hand wählen. */
+      mehrdeutig: portal.filter((eintrag) => eintrag.kategorieMehrdeutig).length,
       /** Zählen als Veranstaltung, aber mit 0 Teilnehmenden. */
       ohneTeilnehmer: portal.filter((eintrag) => eintrag.teilnehmer === null).length,
+      /** Lange Reihen, deren Dauer noch aus Beginn und Ende geschätzt ist. */
+      dauerPruefen: portal.filter((eintrag) => eintrag.dauerPruefen).length,
+      /** Vermutlich doppelt erfasste Veranstaltungen (je beteiligtem Eintrag). */
+      moeglicheDubletten: portal.filter((eintrag) => eintrag.moeglicheDublette).length,
+      /** FIBS-Entwürfe, die wegen eines gepflegten Eintrags nicht zählen. */
+      ausgelasseneDubletten: posten.filter((eintrag) => eintrag.alsDubletteAusgelassen).length,
     },
   };
 }
@@ -309,9 +400,11 @@ export const STATISTIK_HINWEISE = [
   "Gezählt werden beendete Veranstaltungen mit Beginn im gewählten Kalenderjahr: freigegebene und archivierte sowie aus FIBS übernommene Entwürfe. Abgesagte Veranstaltungen und ALP-Lehrgänge zählen nicht.",
   "RLFB erscheint im Bogen der Staatlichen Schulämter und in der allgemeinen Übersicht, SchiLf im Bogen der schulinternen Lehrerfortbildung.",
   "Die Zeile ergibt sich aus der ausdrücklichen Auswahl, sonst aus den zugeordneten Schlagworten des Schulamts. Veranstaltungen ohne Zeile fehlen in den Bögen, bis sie zugeordnet sind.",
-  "Dauer: am selben Tag bis fünf Stunden ein Halbtag, sonst ein Tag; über mehrere Tage die Zahl der Kalendertage. Der Wert lässt sich je Veranstaltung überschreiben.",
+  "Dauer: am selben Tag bis fünf Stunden ein Halbtag, sonst ein Tag; über mehrere Tage die Zahl der Kalendertage. Bei Reihen mit freien Tagen dazwischen bitte die tatsächliche Dauer eintragen, zum Beispiel 1,5 Tage für drei Nachmittage. Halbe Tage stehen im Bogen in der nächsten vollen Spalte (1,5 Tage unter „2 Tage“), die Kurseinheiten rechnen mit dem genauen Wert.",
+  "SchiLf: „mehrtägig“ sind auch Veranstaltungen an mehreren Nachmittagen zu einer Thematik, selbst wenn sie zusammen nur einen Tag ergeben.",
   "Kurseinheiten = Teilnehmende × Tage, ein Halbtag zählt 0,5. Teilnehmende werden mit Mehrfachzählung addiert. Ohne gemeldete Teilnehmerzahl zählt die Veranstaltung mit 0 Teilnehmenden.",
   "Nachträge sind von Hand gepflegte Zeilen für Veranstaltungen, die nicht im Portal stehen. Sie werden zu den berechneten Werten addiert.",
+  "Veranstaltungen werden nach Ablauf der Aufbewahrungsfrist aus dem Portal entfernt. Bitte die Excel-Bögen eines abgeschlossenen Jahres ablegen; später lässt sich die Meldung nicht mehr vollständig nachrechnen.",
 ];
 
 export function statistikZahl(wert: number): string {

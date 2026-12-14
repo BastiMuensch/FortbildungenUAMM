@@ -26,6 +26,7 @@ import { filtereOrte, kompetenzAuswahlUmschalten } from "@/lib/formularauswahl";
 import { ferienStatus, terminWarnung } from "@/lib/ferien";
 import { bildeSlug } from "@/lib/queries";
 import { filterZuWhere, leseFilter, suchbegriffe } from "@/lib/filter";
+import { THEMENZUGRIFFE, findeThemenzugriff, passtZuThema } from "@/constants/themenzugriffe";
 import { kalenderAuswahl, kalenderBelegung, kalenderUrl } from "@/lib/kalenderAnsicht";
 import { adminBereichUrl, aktivesMenueziel, einreichungenUrl, fortbildungsDetailUrl, leseAdminKontext } from "@/lib/adminNavigation";
 import { arbeitslisten } from "@/components/admin/Arbeitslisten";
@@ -130,6 +131,22 @@ const belegung = kalenderBelegung(woche, [mehrtaegig]);
 pruefe("Mehrtägige Fortbildung erscheint am ausgewählten Folgetag", belegung.sichtbar, [mehrtaegig]);
 pruefe("An jedem betroffenen Tag wird genau ein Termin gezählt", [...belegung.nachTag.values()], [0, 0, 0, 1, 1, 1, 0]);
 pruefe("Schaltjahr zeigt 29. Februar", kalenderTage(new Date("2028-02-15T12:00:00Z")).some((tag) => berlinIsoDatum(tag) === "2028-02-29"), true);
+{
+  const leer = { titel: "", kurztitel: null, fach: null, schlagworte: [], hatDigComp: false };
+  const daz = findeThemenzugriff("daz")!;
+  pruefe("Quicklink DaZ trifft nicht jedes „dazu“", passtZuThema({ ...leer, titel: "Was gehört dazu?" }, daz), false);
+  pruefe("Quicklink DaZ trifft die Abkürzung", passtZuThema({ ...leer, titel: "DaZ in der Grundschule" }, daz), true);
+  pruefe("Quicklink sucht nicht im Ortsnamen", passtZuThema({ ...leer, titel: "Erste Hilfe" }, findeThemenzugriff("sport")!), false);
+  pruefe("Quicklink Musik über das Fach", passtZuThema({ ...leer, titel: "Singen im Unterricht", fach: "Musik" }, findeThemenzugriff("musik")!), true);
+  pruefe("Quicklink Digitalisierung über DigCompEdu", passtZuThema({ ...leer, titel: "Lernräume", hatDigComp: true }, findeThemenzugriff("digitalisierung")!), true);
+  pruefe("Quicklink Digitalisierung nicht über Pflicht-Schlagwort Medienteam", passtZuThema({ ...leer, titel: "Erste Hilfe", schlagworte: [] }, findeThemenzugriff("digitalisierung")!), false);
+  pruefe("Unbekanntes Thema wird verworfen", leseFilter({ thema: "gibtsnicht" }).thema, undefined);
+  const themaWhere = JSON.stringify(filterZuWhere(leseFilter({ thema: "daz" })));
+  pruefe("Themenfilter sucht nicht in der Beschreibung", themaWhere.includes("beschreibungText"), false);
+  pruefe("Themenfilter schließt Pflicht-Schlagworte aus", themaWhere.includes('"istPflicht":false'), true);
+  pruefe("Themenfilter beachtet bei DaZ die Schreibweise", themaWhere.includes('{"contains":"DaZ"}'), true);
+  pruefe("Quicklink-Schlüssel sind eindeutig", new Set(THEMENZUGRIFFE.map((eintrag) => eintrag.schluessel)).size, THEMENZUGRIFFE.length);
+}
 pruefe("Kompetenzbereichsfilter findet auch Unterkompetenzen", JSON.stringify(filterZuWhere(leseFilter({ kb: "3" }))).includes('"startsWith":"3"'), true);
 
 console.log("\nHTML-Filterung");

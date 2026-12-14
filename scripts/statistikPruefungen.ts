@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 import {
-  berechneTage, dauerklasse, ermittleKategorie, erstelleStatistik, jahresZeitraum, leseStatistikJahr, zaehltFuerStatistik,
+  berechneTage, dauerklasse, schilfSpalte, titelGleich, ermittleKategorie, erstelleStatistik, jahresZeitraum, leseStatistikJahr, zaehltFuerStatistik,
   type SchlagwortZuordnung, type StatistikNachtragZeile, type StatistikTermin,
 } from "../src/lib/statistik";
+import { readFileSync } from "node:fs";
 import { erstelleStatistikmappe } from "../src/lib/statistikExcel";
+import { sammleLehrgaenge, sortiereSuchbegriffe } from "../src/lib/fibs/importer";
 import { schlagwortSchluessel } from "../src/lib/schlagwort";
 import { bogenFuerOrganisationsform, istStatistikKategorie } from "../src/constants/statistik";
 
@@ -23,7 +25,7 @@ function termin(id: string, aenderungen: Partial<StatistikTermin> = {}): Statist
 function nachtrag(id: string, aenderungen: Partial<StatistikNachtragZeile> = {}): StatistikNachtragZeile {
   return {
     id, bezirkId: A, bogen: "SCHILF", kategorie: "NEUE_MEDIEN", tage: 0.5, anzahl: 1, teilnehmer: 10,
-    davonWochenende: 0, inklusion: false, datum: null, thema: null, ort: null, bemerkung: null, ...aenderungen,
+    davonWochenende: 0, inklusion: false, mehrereTermine: false, datum: null, thema: null, ort: null, bemerkung: null, ...aenderungen,
   };
 }
 const zuordnungen: SchlagwortZuordnung[] = [
@@ -67,10 +69,13 @@ async function pruefe() {
 
   // --- Zeile: Auswahl vor Schlagwort, Schlagwort je Bezirk ---
   const mitSchlagwort = termin("s", { statistikKategorie: null, schlagworte: ["UAMM", "fachdidaktik  gs uamm"] });
-  assert.deepEqual(ermittleKategorie(mitSchlagwort, "LFB", zuordnungen), { kategorie: "FACHDIDAKTIK_GS", ausSchlagwort: true });
-  assert.deepEqual(ermittleKategorie({ ...mitSchlagwort, bezirkId: B }, "LFB", zuordnungen), { kategorie: "SONSTIGE", ausSchlagwort: true });
-  assert.deepEqual(ermittleKategorie({ ...mitSchlagwort, statistikKategorie: "DIENSTAUFGABEN" }, "LFB", zuordnungen), { kategorie: "DIENSTAUFGABEN", ausSchlagwort: false });
-  assert.deepEqual(ermittleKategorie(mitSchlagwort, "SCHILF", zuordnungen), { kategorie: null, ausSchlagwort: false }, "LFB-Schlagworte gelten nicht für den SchiLf-Bogen");
+  assert.deepEqual(ermittleKategorie(mitSchlagwort, "LFB", zuordnungen), { kategorie: "FACHDIDAKTIK_GS", ausSchlagwort: true, mehrdeutig: false });
+  assert.deepEqual(ermittleKategorie({ ...mitSchlagwort, bezirkId: B }, "LFB", zuordnungen), { kategorie: "SONSTIGE", ausSchlagwort: true, mehrdeutig: false });
+  assert.deepEqual(ermittleKategorie({ ...mitSchlagwort, statistikKategorie: "DIENSTAUFGABEN" }, "LFB", zuordnungen), { kategorie: "DIENSTAUFGABEN", ausSchlagwort: false, mehrdeutig: false });
+  assert.deepEqual(ermittleKategorie(mitSchlagwort, "SCHILF", zuordnungen), { kategorie: null, ausSchlagwort: false, mehrdeutig: false }, "LFB-Schlagworte gelten nicht für den SchiLf-Bogen");
+  // Fand die FIBS-Volltextsuche einen Lehrgang unter zwei Zeilen-Schlagworten, wird nicht geraten.
+  assert.deepEqual(ermittleKategorie({ ...mitSchlagwort, schlagworte: ["Fachdidaktik GS UAMM", "SchulpädagogikUAMM"] }, "LFB", zuordnungen),
+    { kategorie: null, ausSchlagwort: false, mehrdeutig: true });
   // Eine Zeile des falschen Bogens (nach geänderter Organisationsform) wird ignoriert.
   assert.equal(ermittleKategorie({ ...mitSchlagwort, schlagworte: [], statistikKategorie: "NEUE_MEDIEN" }, "LFB", zuordnungen).kategorie, null);
   assert.equal(istStatistikKategorie("SCHILF", "FACHDIDAKTIK_GS") && istStatistikKategorie("LFB", "FACHDIDAKTIK_GS"), true);
@@ -124,7 +129,7 @@ async function pruefe() {
   assert.equal(gemischt.uebersicht.teilnehmer.HALB, 42);
   assert.equal(gemischt.uebersicht.teilnehmer.T1, 42);
   assert.equal(gemischt.uebersicht.teilnehmerGesamt, 84);
-  assert.deepEqual(gemischt.offen, { ohneKategorie: 1, ohneTeilnehmer: 1 });
+  assert.deepEqual(gemischt.offen, { ohneKategorie: 1, mehrdeutig: 0, ohneTeilnehmer: 1, dauerPruefen: 0, moeglicheDubletten: 0, ausgelasseneDubletten: 0 });
 
   const schilf = (kategorie: string) => gemischt.schilf.zeilen.find((eintrag) => eintrag.kategorie === kategorie)!;
   assert.deepEqual({ ...schilf("SCHULENTWICKLUNG"), label: "" }, { kategorie: "SCHULENTWICKLUNG", label: "", halbtaegig: 0, ganztaegig: 1, mehrtaegig: 1, wochenende: 1, teilnehmer: 35, kurseinheiten: 55 });
@@ -137,6 +142,54 @@ async function pruefe() {
 
   assert.deepEqual(gemischt.inklusion.zeilen.map((eintrag) => eintrag.id), ["ohne-tn", "lfb-inklusion", "tag"], "nach Datum sortiert");
   assert.equal(gemischt.inklusion.teilnehmer, 56);
+
+  // --- Reihen aus mehreren Nachmittagen ---
+  assert.equal(schilfSpalte(0.5, false), "halbtaegig");
+  assert.equal(schilfSpalte(1, false), "ganztaegig");
+  assert.equal(schilfSpalte(1, true), "mehrtaegig", "zwei Nachmittage sind mehrtägig, nicht ganztägig");
+  assert.equal(schilfSpalte(2, false), "mehrtaegig");
+  const reihe = { organisationsform: "SCHILF", statistikKategorie: "SCHULENTWICKLUNG", beginn: new Date("2026-03-02T13:00:00Z"), ende: new Date("2026-04-13T16:00:00Z"), tnTatsaechlich: 20 };
+  const geschaetzt = statistik([termin("reihe", reihe)]);
+  assert.equal(geschaetzt.offen.dauerPruefen, 1, "sechs Wochen zwischen erstem und letztem Nachmittag fallen auf");
+  const korrigiert = statistik([termin("reihe", { ...reihe, statistikTage: 1.5 })]);
+  const reiheZeile = korrigiert.schilf.zeilen.find((eintrag) => eintrag.kategorie === "SCHULENTWICKLUNG")!;
+  assert.equal(korrigiert.offen.dauerPruefen, 0);
+  assert.equal(reiheZeile.mehrtaegig, 1);
+  assert.equal(reiheZeile.kurseinheiten, 30, "drei Nachmittage × 20 Teilnehmende");
+  const zweiNachmittage = statistik([], [nachtrag("zwei", { tage: 1, mehrereTermine: true, teilnehmer: 12 })]);
+  assert.equal(zweiNachmittage.schilf.zeilen.find((eintrag) => eintrag.kategorie === "NEUE_MEDIEN")!.mehrtaegig, 1);
+
+  // --- Dubletten zwischen Handeintrag und FIBS-Entwurf ---
+  const doppelt = statistik([
+    termin("hand", { titel: "Lesen macht stark – Leseförderung in der Grundschule" }),
+    termin("fibs", { titel: "Lesen macht stark: Leseförderung in der Grundschule", status: "ENTWURF", quelle: "FIBS_IMPORT", beginn: new Date("2026-03-10T13:30:00Z") }),
+    termin("andere", { titel: "Ganz anderes Thema" }),
+  ]);
+  assert.equal(doppelt.offen.ausgelasseneDubletten, 1);
+  assert.equal(doppelt.offen.moeglicheDubletten, 0);
+  assert.equal(doppelt.lfb.gesamt.klassen.HALB, 2, "der FIBS-Entwurf zählt nicht doppelt");
+  const zweiHand = statistik([termin("h1", { titel: "Gleicher Titel" }), termin("h2", { titel: "Gleicher Titel" })]);
+  assert.equal(zweiHand.offen.moeglicheDubletten, 2, "zwei Handeinträge werden nur markiert");
+  assert.equal(zweiHand.lfb.gesamt.klassen.HALB, 2);
+  assert.equal(titelGleich("Kurz", "Kurz und mehr"), false, "kurze Titel stecken zu leicht in anderen");
+
+  // --- FIBS-Abgleich: Fundbegriffe ---
+  assert.deepEqual(
+    sortiereSuchbegriffe(["Fachdidaktik GS UAMM", "Medienteam-UAMM", "SchwerpunktthemenUAMM", "UAMM"],
+      new Set([schlagwortSchluessel("SchwerpunktthemenUAMM"), schlagwortSchluessel("Fachdidaktik GS UAMM")])),
+    ["Fachdidaktik GS UAMM", "SchwerpunktthemenUAMM", "Medienteam-UAMM", "UAMM"],
+    "Statistik-Schlagworte werden vor Pflicht-Schlagworten wie Medienteam-UAMM gesucht");
+  const fixture = readFileSync("src/lib/fibs/fixtures/suchergebnis.html", "utf8");
+  const gesammelt = await sammleLehrgaenge(["Medienteam-UAMM", "SchwerpunktthemenUAMM"], 300, async () => fixture, false);
+  assert.equal(gesammelt.abgeschnitten, false);
+  assert.ok(gesammelt.treffer.length > 1);
+  for (const { begriffe } of gesammelt.treffer) {
+    assert.deepEqual(begriffe, ["Medienteam-UAMM", "SchwerpunktthemenUAMM"], "jeder Lehrgang behält alle Fundbegriffe, nicht nur den ersten");
+  }
+  const gekappt = await sammleLehrgaenge(["A", "B"], 1, async () => fixture, false);
+  assert.equal(gekappt.treffer.length, 1);
+  assert.equal(gekappt.abgeschnitten, true, "eine gekappte Trefferliste wird gemeldet");
+  assert.deepEqual(gekappt.treffer[0]!.begriffe, ["A", "B"]);
 
   // Leere Statistik bleibt eine vollständige, mit Nullen gefüllte Struktur.
   const leer = statistik([]);
@@ -166,7 +219,7 @@ async function pruefe() {
   assert.equal(geladen.getWorksheet("Inklusion")!.getCell("E9").value, 56);
   assert.equal(geladen.getWorksheet("Einzelnachweise")!.rowCount, gemischt.posten.length + 1);
 
-  console.log("Schulamtsstatistik: Dauer, Jahresgrenzen, Zählregeln, Schlagwort-Zuordnung, Kurseinheiten laut Regierungsbeispiel, Bögen, Nachträge und Excel-Rundlauf bestanden.");
+  console.log("Schulamtsstatistik: Dauer, Jahresgrenzen, Zählregeln, Schlagwort-Zuordnung, Kurseinheiten laut Regierungsbeispiel, Reihen, Dubletten, FIBS-Fundbegriffe, Bögen, Nachträge und Excel-Rundlauf bestanden.");
 }
 
 pruefe().catch((fehler) => { console.error(fehler); process.exitCode = 1; });

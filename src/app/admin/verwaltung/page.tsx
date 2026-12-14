@@ -26,7 +26,7 @@ export default async function VerwaltungsSeite() {
         <div className="grid gap-3 sm:grid-cols-2">
           <VerwaltungsLink href="/admin/orte" titel="Orte & Schulen" text="Veranstaltungsorte pflegen und das Schulverzeichnis importieren." icon={MapPin} />
           <VerwaltungsLink href="/admin/schlagworte" titel="Schlagworte" text="Begriffe für Suche, Fortbildungen und den FIBS-Import verwalten." icon={Tags} />
-          {user.role !== "SCHULAMT" ? <VerwaltungsLink href="/admin/unterschriften" titel="Unterschriften" text="BdB-Unterschriften für Teilnahmebescheinigungen hinterlegen, ersetzen oder entfernen." icon={PenLine} /> : null}
+          <VerwaltungsLink href="/admin/unterschriften" titel="Unterschriften" text="Unterschriften für Teilnahmebescheinigungen hinterlegen, ersetzen oder entfernen." icon={PenLine} />
           <VerwaltungsLink href="/admin/kontakt" titel="Kontakt & Anfragen" text="Öffentliche E-Mail-Adressen für Kontakt und Fortbildungsanfragen je Bezirk hinterlegen." icon={Mail} />
         </div>
       </section>

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { FileSpreadsheet, TriangleAlert } from "lucide-react";
 
-import { requireRole } from "@/lib/auth";
+import { bezirkScope, requireRole } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { adminBereichUrl, fortbildungsDetailUrl } from "@/lib/adminNavigation";
 import { ladeBezirksUeberschrift } from "@/lib/bezirke";
 import { berlinIsoDatum, formatDatum, formatDatumZeit } from "@/lib/datetime";
@@ -32,7 +33,8 @@ export default async function StatistikSeite({ searchParams }: { searchParams: P
 
   const [{ statistik, bezirke, nachtraege, zuordnungen }, alleBezirke, ueberschrift] = await Promise.all([
     ladeStatistik(user, jahr, bezirkId),
-    ladeStatistik(user, jahr).then((alles) => alles.bezirke),
+    // Für die Auswahl genügen die Bezirke; die Statistik muss dafür nicht ein zweites Mal rechnen.
+    prisma.bezirk.findMany({ where: bezirkScope(user), select: { id: true, name: true }, orderBy: { name: "asc" } }),
     ladeBezirksUeberschrift(user, bezirkId),
   ]);
   const bezirkName = new Map(alleBezirke.map((bezirk) => [bezirk.id, bezirk.name]));
@@ -57,6 +59,11 @@ export default async function StatistikSeite({ searchParams }: { searchParams: P
     tageBerechnet: eintrag.tage,
     inklusion: eintrag.inklusion,
     teilnehmer: eintrag.teilnehmer,
+    dauerPruefen: eintrag.dauerPruefen,
+    kategorieMehrdeutig: eintrag.kategorieMehrdeutig,
+    moeglicheDublette: eintrag.moeglicheDublette,
+    alsDubletteAusgelassen: eintrag.alsDubletteAusgelassen,
+    ausFibs: eintrag.ausFibs,
   }));
   const pflegbareBezirke = bezirke.filter((bezirk) => bezirk.aktiv).map(({ id, name }) => ({ id, name }));
 
@@ -82,12 +89,15 @@ export default async function StatistikSeite({ searchParams }: { searchParams: P
       </div>
     </form>
 
-    {statistik.offen.ohneKategorie || statistik.offen.ohneTeilnehmer ? (
+    {statistik.offen.ohneKategorie || statistik.offen.ohneTeilnehmer || statistik.offen.dauerPruefen || statistik.offen.moeglicheDubletten || statistik.offen.ausgelasseneDubletten ? (
       <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-600/40 bg-amber-50 p-4 text-sm text-amber-950 print:hidden">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="space-y-1">
-          {statistik.offen.ohneKategorie ? <p><strong>{statistik.offen.ohneKategorie} Veranstaltung{statistik.offen.ohneKategorie === 1 ? "" : "en"} ohne Zeile</strong> fehlen in den Bögen, bis sie zugeordnet sind.</p> : null}
+          {statistik.offen.ohneKategorie ? <p><strong>{statistik.offen.ohneKategorie} Veranstaltung{statistik.offen.ohneKategorie === 1 ? "" : "en"} ohne Zeile</strong> fehlen in den Bögen, bis sie zugeordnet sind.{statistik.offen.mehrdeutig ? ` Bei ${statistik.offen.mehrdeutig} davon passen die Schlagworte zu mehreren Zeilen; bitte die Zeile von Hand wählen.` : ""}</p> : null}
           {statistik.offen.ohneTeilnehmer ? <p><strong>{statistik.offen.ohneTeilnehmer} Veranstaltung{statistik.offen.ohneTeilnehmer === 1 ? "" : "en"} ohne Teilnehmerzahl</strong> zählen bisher mit 0 Teilnehmenden.</p> : null}
+          {statistik.offen.dauerPruefen ? <p><strong>{statistik.offen.dauerPruefen} Veranstaltung{statistik.offen.dauerPruefen === 1 ? "" : "en"} mit geschätzter Dauer über fünf Tagen:</strong> Bei Reihen mit freien Tagen dazwischen bitte die tatsächliche Dauer eintragen.</p> : null}
+          {statistik.offen.moeglicheDubletten ? <p><strong>{statistik.offen.moeglicheDubletten} Veranstaltung{statistik.offen.moeglicheDubletten === 1 ? "" : "en"} vermutlich doppelt erfasst</strong> (gleicher Tag, gleicher Titel). Bitte prüfen und den überzähligen Eintrag absagen oder löschen.</p> : null}
+          {statistik.offen.ausgelasseneDubletten ? <p>{statistik.offen.ausgelasseneDubletten} aus FIBS übernommene{statistik.offen.ausgelasseneDubletten === 1 ? "r Entwurf zählt" : " Entwürfe zählen"} nicht, weil dieselbe Veranstaltung schon von Hand gepflegt ist.</p> : null}
           <p><a href="#veranstaltungen" className="underline underline-offset-4">Zu den Veranstaltungen</a></p>
         </div>
       </div>
@@ -101,7 +111,7 @@ export default async function StatistikSeite({ searchParams }: { searchParams: P
     <section id="veranstaltungen" className="scroll-mt-6 space-y-3 print:hidden">
       <div>
         <h2 className="text-lg font-semibold tracking-tight">Veranstaltungen aus dem Portal</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{statistikZahl(veranstaltungen.length)} gezählte Veranstaltungen. Zeile und Dauer werden vorgeschlagen und lassen sich hier überschreiben; die Teilnehmerzahl gilt zugleich als Meldung in der Nachbereitung.</p>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{statistikZahl(veranstaltungen.filter((v) => !v.alsDubletteAusgelassen).length)} gezählte Veranstaltungen. Zeile und Dauer werden vorgeschlagen und lassen sich hier überschreiben; die Teilnehmerzahl gilt zugleich als Meldung in der Nachbereitung.</p>
       </div>
       <StatistikVeranstaltungen veranstaltungen={veranstaltungen} />
     </section>
@@ -115,7 +125,7 @@ export default async function StatistikSeite({ searchParams }: { searchParams: P
         id: nachtrag.id, bezirkId: nachtrag.bezirkId, bezirkName: bezirkName.get(nachtrag.bezirkId) ?? "",
         bogen: (STATISTIK_BOEGEN.some((bogen) => bogen.value === nachtrag.bogen) ? nachtrag.bogen : "LFB") as StatistikBogen,
         kategorie: nachtrag.kategorie, tage: nachtrag.tage, anzahl: nachtrag.anzahl, teilnehmer: nachtrag.teilnehmer,
-        davonWochenende: nachtrag.davonWochenende, inklusion: nachtrag.inklusion,
+        davonWochenende: nachtrag.davonWochenende, inklusion: nachtrag.inklusion, mehrereTermine: nachtrag.mehrereTermine,
         // Reines Datum aus der Datenbank: Der UTC-Tag ist der Kalendertag.
         datum: nachtrag.datum ? nachtrag.datum.toISOString().slice(0, 10) : "",
         thema: nachtrag.thema ?? "", ort: nachtrag.ort ?? "", bemerkung: nachtrag.bemerkung ?? "",

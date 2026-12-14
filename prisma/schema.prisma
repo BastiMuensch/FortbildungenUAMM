@@ -338,6 +338,8 @@ model StatistikNachtrag {
   teilnehmer      Int
   /// Nur SchiLf-Bogen: wie viele davon am Wochenende stattfanden.
   davonWochenende Int       @default(0)
+  // SchiLf an mehreren Tagen oder Nachmittagen zu einer Thematik ("mehrtägig").
+  mehrereTermine  Boolean   @default(false)
   inklusion       Boolean   @default(false)
   datum           DateTime? @db.Date
   thema           String?

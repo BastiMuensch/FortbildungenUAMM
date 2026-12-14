@@ -67,6 +67,12 @@ export interface ReferentZeile {
   } | null;
   _count: { fortbildungen: number };
   bezirke: Array<{ id: string; name: string }>;
+  /**
+   * Darf die angemeldete Person für diese Referentin oder diesen Referenten
+   * Zugangslinks erzeugen? Spiegelt die Prüfung in actions/zugang.ts; dort
+   * wird sie verbindlich durchgesetzt.
+   */
+  zugangVerwaltbar: boolean;
 }
 
 function NamensanzeigeStoppen({ referentId }: { referentId: string }) {
@@ -173,7 +179,7 @@ export function ReferentenVerwaltung({
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {darfZugangVerwalten ? (
+                      {darfZugangVerwalten && r.zugangVerwaltbar ? (
                         <Button
                           variant="ghost"
                           size="icon-xs"
@@ -192,8 +198,8 @@ export function ReferentenVerwaltung({
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          aria-label={`${r.vorname} ${r.nachname} zum BdB hochstufen`}
-                          title="Zum BdB hochstufen"
+                          aria-label={`${r.vorname} ${r.nachname} zum BdB oder Schulamt hochstufen`}
+                          title="Zum BdB oder Schulamt hochstufen"
                           onClick={() => setHochzustufen(r)}
                         >
                           <ShieldCheck className="size-3.5" />
@@ -315,10 +321,10 @@ function AdministrationDialog({
       <DialogContent>
         <form action={formAction}>
           <DialogHeader>
-            <DialogTitle>Zum BdB hochstufen</DialogTitle>
+            <DialogTitle>Zum BdB oder Schulamt hochstufen</DialogTitle>
             <DialogDescription>
               {referent
-                ? `${referent.vorname} ${referent.nachname} wird BdB für die bisher zugeordneten Bezirke. Die übergeordnete RvS-Verwaltung bleibt ausgeschlossen.`
+                ? `${referent.vorname} ${referent.nachname} verwaltet danach die bisher zugeordneten Bezirke. Die übergeordnete RvS-Verwaltung bleibt ausgeschlossen.`
                 : ""}
             </DialogDescription>
           </DialogHeader>
@@ -328,6 +334,13 @@ function AdministrationDialog({
               Dieser Rollenwechsel ist weitreichend. Die Person wird danach aus
               bestehenden Sitzungen abgemeldet und muss sich erneut anmelden.
             </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="hochstufen-rolle">Neue Rolle</Label>
+              <select id="hochstufen-rolle" name="rolle" defaultValue="ADMIN" className="block h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="ADMIN">BdB</option>
+                <option value="SCHULAMT">Schulamt</option>
+              </select>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="bestaetigung">
                 E-Mail-Adresse zur Bestätigung eingeben
@@ -443,6 +456,12 @@ function ZugangDialog({
               {state.fehler._}
             </p>
           ) : null}
+
+          <p className="text-xs text-muted-foreground text-pretty">
+            Wer den Link öffnet, kann das Passwort festlegen und sich als diese Person anmelden. Den Link
+            deshalb nur an die Person selbst weitergeben und nie selbst verwenden. Jede Erzeugung wird
+            protokolliert.
+          </p>
 
           {hatZugang ? (
             <div className="space-y-3 text-sm">

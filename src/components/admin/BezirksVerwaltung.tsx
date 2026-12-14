@@ -75,6 +75,7 @@ function BdbZeile({ bdb, bezirke }: { bdb: Bdb; bezirke: Bezirk[] }) {
       <Input name="name" required defaultValue={bdb.name ?? ""} aria-label={`Name von ${bdb.email}`} />
       <Input name="email" required type="email" defaultValue={bdb.email} aria-label={`E-Mail von ${bdb.email}`} />
       <label className="flex items-center gap-2"><input type="checkbox" name="aktiv" defaultChecked={bdb.isActive} /> Konto aktiv</label>
+      <label className="block space-y-1" htmlFor={`rolle-${bdb.id}`}>Rolle<select id={`rolle-${bdb.id}`} name="rolle" defaultValue={bdb.role} className="block h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="ADMIN">BdB</option><option value="SCHULAMT">Schulamt</option></select><span className="block text-xs text-muted-foreground">Ein Rollenwechsel beendet die laufenden Sitzungen des Kontos.</span></label>
       <div className="space-y-1">{bezirke.filter((bezirk) => bezirk.aktiv).map((bezirk) => <label className="flex items-center gap-2" key={bezirk.id}><input name="bezirkIds" value={bezirk.id} type="checkbox" defaultChecked={zugeordnet.has(bezirk.id)} />{bezirk.name}</label>)}</div>
       <Button type="submit" size="sm" variant="outline" disabled={pending}>{pending ? "Speichert …" : "Zuständigkeiten speichern"}</Button>
     </form>

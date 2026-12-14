@@ -60,9 +60,13 @@ export type Dauerklasse = ValueOf<typeof DAUERKLASSEN>;
 export const STATISTIK_TAGE_AUSWAHL = [
   { tage: 0.5, label: "Halbtag" },
   { tage: 1, label: "1 Tag" },
+  { tage: 1.5, label: "1,5 Tage (z. B. drei Nachmittage)" },
   { tage: 2, label: "2 Tage" },
+  { tage: 2.5, label: "2,5 Tage" },
   { tage: 3, label: "3 Tage" },
+  { tage: 3.5, label: "3,5 Tage" },
   { tage: 4, label: "4 Tage" },
+  { tage: 4.5, label: "4,5 Tage" },
   { tage: 5, label: "5 Tage" },
 ] as const;
 

@@ -16,6 +16,7 @@ import {
 
 const FILTERNAMEN = [
   "q",
+  "thema",
   "von",
   "bis",
   "organisationsform",

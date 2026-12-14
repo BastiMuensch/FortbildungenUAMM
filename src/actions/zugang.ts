@@ -8,6 +8,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { AuthError, clearSessionCookie, requireRole, requireUser, setSessionCookie, signToken, type SessionUser } from "@/lib/auth";
 import { auditLog } from "@/lib/audit";
+import { BEZIRKS_ROLLEN } from "@/constants/fortbildung";
 import {
   erzeugeZugangstoken,
   pruefeZugangstoken,
@@ -76,6 +77,10 @@ export async function stufeReferentZuAdministrationHoch(
     throw error;
   }
 
+  const neueRolle = formData.get("rolle")?.toString() || "ADMIN";
+  if (!(BEZIRKS_ROLLEN as readonly string[]).includes(neueRolle)) {
+    return { fehler: { _: "Bitte BdB oder Schulamt als neue Rolle wählen." } };
+  }
   const bestaetigung = (formData.get("bestaetigung") ?? "")
     .toString()
     .trim()
@@ -122,7 +127,7 @@ export async function stufeReferentZuAdministrationHoch(
       isActive: true,
       passwordHash: { not: null },
     },
-    data: { role: "ADMIN", sessionVersion: { increment: 1 } },
+    data: { role: neueRolle, sessionVersion: { increment: 1 } },
   });
   if (hochgestuft.count === 0) {
     return {
@@ -141,14 +146,14 @@ export async function stufeReferentZuAdministrationHoch(
     aktion: "UPDATE",
     entitaet: "User",
     entitaetId: ziel.id,
-    details: { rollenwechsel: "REFERENT_ZU_ADMIN", referentId: ziel.referent.id },
+    details: { rollenwechsel: `REFERENT_ZU_${neueRolle}`, referentId: ziel.referent.id },
   });
 
   revalidatePath("/admin/referenten");
   revalidatePath("/admin", "layout");
   return {
     erfolg: true,
-    meldung: `${ziel.email} ist jetzt als Administration eingestuft und muss sich erneut anmelden.`,
+    meldung: `${ziel.email} ist jetzt als ${neueRolle === "SCHULAMT" ? "Schulamt" : "BdB"} eingestuft und muss sich erneut anmelden.`,
   };
 }
 

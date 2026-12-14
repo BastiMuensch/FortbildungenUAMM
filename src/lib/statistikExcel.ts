@@ -114,7 +114,12 @@ export function erstelleStatistikmappe(statistik: Schulamtsstatistik, schulamtNa
       datum: eintrag.datum ? formatDatum(eintrag.datum) : "", thema: sichereZelle(eintrag.thema), ort: sichereZelle(eintrag.ort),
       anzahl: eintrag.anzahl, tage: eintrag.tage, teilnehmer: eintrag.teilnehmer, kurseinheiten: eintrag.kurseinheiten,
       inklusion: eintrag.inklusion ? "ja" : "",
-      hinweis: [eintrag.kategorie === null ? "ohne Zeile, nicht in den Bögen" : "", eintrag.teilnehmer === null ? "Teilnehmerzahl offen" : ""].filter(Boolean).join("; "),
+      hinweis: [
+        eintrag.alsDubletteAusgelassen ? "FIBS-Entwurf doppelt zu gepflegtem Eintrag, zählt nicht" : "",
+        eintrag.moeglicheDublette ? "vermutlich doppelt erfasst" : "",
+        eintrag.dauerPruefen ? "Dauer geschätzt, bitte prüfen" : "",
+        eintrag.kategorie === null ? "ohne Zeile, nicht in den Bögen" : "", eintrag.teilnehmer === null ? "Teilnehmerzahl offen" : "",
+      ].filter(Boolean).join("; "),
     });
   }
   nachweis.getRow(1).font = { bold: true };
@@ -126,6 +131,9 @@ export function erstelleStatistikmappe(statistik: Schulamtsstatistik, schulamtNa
   hinweise.columns = [{ width: 130 }];
   hinweise.addRow([`Stand: ${formatDatumZeit(statistik.jetzt)} Uhr (Europe/Berlin)`]).font = { bold: true };
   if (statistik.offen.ohneKategorie) hinweise.addRow([`Achtung: ${statistik.offen.ohneKategorie} Veranstaltung(en) ohne Zeile fehlen in den Bögen.`]);
+  if (statistik.offen.dauerPruefen) hinweise.addRow([`Achtung: Bei ${statistik.offen.dauerPruefen} Veranstaltung(en) ist die Dauer aus Beginn und Ende geschätzt (über fünf Tage).`]);
+  if (statistik.offen.moeglicheDubletten) hinweise.addRow([`Achtung: ${statistik.offen.moeglicheDubletten} Veranstaltung(en) sind vermutlich doppelt erfasst.`]);
+  if (statistik.offen.ausgelasseneDubletten) hinweise.addRow([`${statistik.offen.ausgelasseneDubletten} FIBS-Entwurf/Entwürfe zählen nicht, weil dieselbe Veranstaltung von Hand gepflegt ist.`]);
   if (statistik.offen.ohneTeilnehmer) hinweise.addRow([`Achtung: ${statistik.offen.ohneTeilnehmer} Veranstaltung(en) ohne Teilnehmerzahl zählen mit 0 Teilnehmenden.`]);
   hinweise.addRow([]);
   for (const hinweis of STATISTIK_HINWEISE) hinweise.addRow([hinweis]).alignment = { wrapText: true, vertical: "top" };

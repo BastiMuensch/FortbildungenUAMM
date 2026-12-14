@@ -43,10 +43,11 @@ function istFehler(wert: SessionUser | FormularState): wert is FormularState {
 const Ganzzahl = (meldung: string, max: number) =>
   z.string().trim().regex(/^\d{1,6}$/, meldung).transform(Number).refine((zahl) => zahl <= max, meldung);
 
-/** Dauer in Tagen: 0,5 oder eine ganze Zahl. Komma und Punkt sind erlaubt. */
-const Tage = z.string().trim().transform((wert) => Number(wert.replace(",", ".")))
-  .refine((tage) => tage === 0.5 || (Number.isInteger(tage) && tage >= 1 && tage <= STATISTIK_TAGE_MAX),
-    `Bitte einen Halbtag (0,5) oder ganze Tage bis ${STATISTIK_TAGE_MAX} angeben.`);
+/** Dauer in Tagen in halben Schritten (drei Nachmittage = 1,5). Komma und Punkt sind erlaubt. */
+const Tage = z.string().trim().regex(/^\d{1,2}([.,][05])?$/, `Bitte die Dauer in halben Tagen zwischen 0,5 und ${STATISTIK_TAGE_MAX} angeben, zum Beispiel 0,5 oder 1,5.`)
+  .transform((wert) => Number(wert.replace(",", ".")))
+  .refine((tage) => tage >= 0.5 && tage <= STATISTIK_TAGE_MAX,
+    `Bitte die Dauer in halben Tagen zwischen 0,5 und ${STATISTIK_TAGE_MAX} angeben, zum Beispiel 0,5 oder 1,5.`);
 
 function ersterFehler(error: z.ZodError): FormularState {
   const problem = error.issues[0]!;
@@ -136,6 +137,7 @@ const NachtragSchema = z.object({
   teilnehmer: Ganzzahl("Bitte eine Teilnehmerzahl zwischen 0 und 100000 angeben.", 100000),
   davonWochenende: z.union([z.literal("").transform(() => 0), Ganzzahl("Bitte eine gültige Anzahl am Wochenende angeben.", 2000)]),
   inklusion: z.boolean(),
+  mehrereTermine: z.boolean(),
   datum: z.string().trim(),
   thema: z.string().trim().max(200).transform((wert) => wert || null),
   ort: z.string().trim().max(150).transform((wert) => wert || null),
@@ -156,6 +158,7 @@ export async function speichereStatistikNachtrag(
     bezirkId: text("bezirkId"), jahr: text("jahr"), bogen: text("bogen"), kategorie: text("kategorie"),
     tage: text("tage"), anzahl: text("anzahl") || "1", teilnehmer: text("teilnehmer"),
     davonWochenende: text("davonWochenende").trim(), inklusion: formData.get("inklusion") === "on",
+    mehrereTermine: formData.get("mehrereTermine") === "on",
     datum: text("datum"), thema: text("thema"), ort: text("ort"), bemerkung: text("bemerkung"),
   });
   if (!geparst.success) return ersterFehler(geparst.error);
@@ -193,6 +196,7 @@ export async function speichereStatistikNachtrag(
     anzahl: daten.anzahl, teilnehmer: daten.teilnehmer,
     davonWochenende: bogen === "SCHILF" ? daten.davonWochenende : 0,
     inklusion: bogen === "LFB" && daten.inklusion,
+    mehrereTermine: bogen === "SCHILF" && daten.mehrereTermine,
     datum, thema: daten.thema, ort: daten.ort, bemerkung: daten.bemerkung,
   };
 

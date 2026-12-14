@@ -29,23 +29,30 @@ export default async function ReferentenPage() {
       user: {
         select: { id: true, isActive: true, passwordHash: true, lastLoginAt: true, role: true },
       },
-      _count: { select: { fortbildungen: { where: { fortbildung: fortbildungScope(user) } } } },
+      _count: { select: { fortbildungen: { where: { fortbildung: fortbildungScope(user) } }, bezirke: true } },
     },
   }), ladeBezirke(user)]);
 
   // Der Passwort-Hash darf den Server nicht verlassen — für die Anzeige
   // genügt die Information, ob überhaupt schon eines gesetzt wurde.
-  const zeilen = referenten.map(({ user, oeffentlicheEinwilligungVersion, oeffentlicheEinwilligungAm, ...rest }) => ({
+  const zeilen = referenten.map(({ user: konto, oeffentlicheEinwilligungVersion, oeffentlicheEinwilligungAm, _count, ...rest }) => ({
     ...rest,
-    oeffentlichSichtbar: rest.oeffentlichSichtbar && rest.aktiv && Boolean(user?.isActive) &&
+    _count: { fortbildungen: _count.fortbildungen },
+    // Gleiche Regel wie darfZugangVerwalten() in actions/zugang.ts: Die RvS
+    // immer, ein Schulamt nur bei reinen Referentenkonten, deren sämtliche
+    // Bezirke im eigenen Bereich liegen. `bezirke` ist auf den eigenen Bereich
+    // gefiltert, `_count.bezirke` zählt alle Zuordnungen.
+    zugangVerwaltbar: user.role === "RVS" || (user.role === "SCHULAMT" &&
+      (!konto || konto.role === "REFERENT") && _count.bezirke > 0 && _count.bezirke === rest.bezirke.length),
+    oeffentlichSichtbar: rest.oeffentlichSichtbar && rest.aktiv && Boolean(konto?.isActive) &&
       oeffentlicheEinwilligungVersion === NAMENSFREIGABE_VERSION && oeffentlicheEinwilligungAm !== null,
-    zugang: user
+    zugang: konto
       ? {
-          userId: user.id,
-          aktiv: user.isActive,
-          passwortGesetzt: user.passwordHash !== null,
-          lastLoginAt: user.lastLoginAt,
-          rolle: user.role,
+          userId: konto.id,
+          aktiv: konto.isActive,
+          passwortGesetzt: konto.passwordHash !== null,
+          lastLoginAt: konto.lastLoginAt,
+          rolle: konto.role,
         }
       : null,
   }));

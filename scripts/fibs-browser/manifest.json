@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "FIBS-Vorbefüller",
+  "version": "1.2.0",
+  "description": "Füllt Rahmendaten, Schularten, Verschlagwortung und DigCompEdu im geöffneten FIBS-Assistenten aus.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_title": "FIBS-Vorbefüller",
+    "default_popup": "popup.html"
+  }
+}

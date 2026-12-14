@@ -11,7 +11,9 @@ permissions:
 
 jobs:
   pruefungen:
-    runs-on: ubuntu-latest
+    # Fest auf 24.04: Unter 26.04 gibt es postgresql-client-16 nicht mehr, und
+    # die Laufzeit nutzt wie die Produktion den PostgreSQL-16-Client.
+    runs-on: ubuntu-24.04
     env:
       DATABASE_URL: postgresql://bezirketest@127.0.0.1:54329/fortbildungen_test?schema=public
       JWT_SECRET: ci-test-geheimnis-mit-mindestens-zweiunddreissig-zeichen
@@ -81,7 +83,7 @@ jobs:
         run: npm run test:mfa && npm run test:importfristen && npm run test:backup
 
       - name: Datenschutz und Archiv mit Datenbank pruefen
-        run: npm run test:rollen:db && npm run test:datenschutz && npm run test:archiv && npm run test:mfa:db
+        run: npm run test:rollen:db && npm run test:schulamt:db && npm run test:datenschutz && npm run test:archiv && npm run test:mfa:db
 
       - name: Vollbackup verschluesseln und wirklich wiederherstellen
         run: npm run test:datensicherung && npm run test:vollbackup:betrieb && npm run test:datensicherung:db

@@ -10,6 +10,7 @@ import { leseFilter, type SuchParameter } from "@/lib/filter";
 import {
   darfFreigeben,
   formatLabel,
+  istInterneSchilf,
   niveaustufeLabel,
   organisationsformKurz,
   schulartLabel,
@@ -53,6 +54,7 @@ export async function FreigabenBereich({
       titel: true,
       beschreibungText: true,
       organisationsform: true,
+      schilfOeffentlich: true,
       format: true,
       beginn: true,
       ende: true,
@@ -72,7 +74,7 @@ export async function FreigabenBereich({
 
   const einleitung = eingebettet
     ? "Zur Prüfung eingereichte Fortbildungen direkt bearbeiten."
-    : "Fortbildungen, die zur administrativen Freigabe eingereicht wurden. Prüfen, veröffentlichen und anschließend den tatsächlichen FIBS-Eintrag markieren darf ausschließlich die Administration.";
+    : "Die Administration prüft und genehmigt eingereichte Fortbildungen. SchiLfs bleiben bei der Freigabe standardmäßig intern.";
 
   return (
     <section
@@ -202,6 +204,7 @@ export async function FreigabenBereich({
               <FreigabeLeiste
                 id={f.id}
                 titel={f.titel}
+                intern={istInterneSchilf(f)}
                 lehrgangsnummer={f.fibsLehrgangsnummer}
                 bearbeitenUrl={`/admin/fortbildungen/${f.id}?zurueck=${encodeURIComponent(rueckkehrUrl)}`}
               />

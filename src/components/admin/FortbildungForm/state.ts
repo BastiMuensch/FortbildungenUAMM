@@ -17,6 +17,7 @@ export function useFortbildungState(
   fortbildung: FortbildungWerte | undefined,
   orte: OrtOption[],
   standardBezirkId = "",
+  startDatum = "",
 ) {
   const [bezirkId, setBezirkId] = useState(fortbildung?.bezirkId ?? standardBezirkId);
   const [titel, setTitel] = useState(fortbildung?.titel ?? "");
@@ -30,6 +31,7 @@ export function useFortbildungState(
   const [organisationsform, setOrganisationsform] = useState(
     fortbildung?.organisationsform ?? "REGIONAL",
   );
+  const [schilfOeffentlich, setSchilfOeffentlich] = useState(fortbildung?.schilfOeffentlich ?? false);
   const [status, setStatus] = useState(fortbildung?.status ?? "ENTWURF");
   const [niveaustufe, setNiveaustufe] = useState(fortbildung?.niveaustufe ?? "");
   const [beschreibung, setBeschreibung] = useState(
@@ -50,8 +52,8 @@ export function useFortbildungState(
 
   // Beginn und Ende im State, damit die Ferien-Warnung schon beim Tippen
   // erscheint und nicht erst nach dem Speichern.
-  const [beginn, setBeginn] = useState(formatDatumZeitEingabe(fortbildung?.beginn));
-  const [ende, setEnde] = useState(formatDatumZeitEingabe(fortbildung?.ende));
+  const [beginn, setBeginn] = useState(fortbildung ? formatDatumZeitEingabe(fortbildung.beginn) : startDatum);
+  const [ende, setEnde] = useState(fortbildung ? formatDatumZeitEingabe(fortbildung.ende) : startDatum);
 
   const terminHinweis = useMemo(() => {
     const von = parseDatumZeitEingabe(beginn);
@@ -92,7 +94,7 @@ export function useFortbildungState(
     setBeginn(wert);
     // Ende sinnvoll vorbelegen: zwei Stunden später ist der typische
     // Zuschnitt einer regionalen Fortbildung.
-    if (!ende && wert) {
+    if ((!ende || ende === startDatum) && wert) {
       const start = parseDatumZeitEingabe(wert);
       if (start) {
         setEnde(formatDatumZeitEingabe(new Date(start.getTime() + 2 * 60 * 60 * 1000)));
@@ -114,6 +116,8 @@ export function useFortbildungState(
     setOrtId,
     organisationsform,
     setOrganisationsform,
+    schilfOeffentlich,
+    setSchilfOeffentlich,
     status,
     setStatus,
     niveaustufe,

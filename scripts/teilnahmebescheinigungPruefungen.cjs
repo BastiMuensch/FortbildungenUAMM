@@ -25,7 +25,7 @@ const originalLoad = Module._load;
 Module._load = function (anfrage, eltern, hauptmodul) {
   if (anfrage === "server-only") return {};
   if (anfrage === "@/lib/auth") return {
-    AuthError, ERFASSER: ["RVS", "ADMIN", "REFERENT"], fortbildungScope,
+    AuthError, ERFASSER: ["RVS", "ADMIN", "SCHULAMT", "REFERENT"], fortbildungScope,
     requireRole: async (...rollen) => {
       if (!user || !rollen.includes(user.role) || !user.mfaBestaetigt) throw new AuthError("Nicht angemeldet.");
       return user;
@@ -35,7 +35,7 @@ Module._load = function (anfrage, eltern, hauptmodul) {
     abfragen++;
     assert.deepEqual(where, { AND: [{ id: kennung }, fortbildungScope(user)] });
     assert.deepEqual(select.bezirk.select.users, {
-      where: { role: "ADMIN", isActive: true }, select: { name: true, bdbUnterschrift: bilderLaden ? { select: { bildPng: true } } : false }, orderBy: [{ name: "asc" }, { id: "asc" }],
+      where: { role: { in: ["ADMIN", "SCHULAMT"] }, isActive: true }, select: { name: true, role: true, bdbUnterschrift: bilderLaden ? { select: { bildPng: true } } : false }, orderBy: [{ name: "asc" }, { id: "asc" }],
     }, "Nur aktive BdBs des Veranstaltungsbezirks auswählen, keine E-Mail-Adressen.");
     assert.deepEqual(select.referenten.where, { referent: oeffentlicherReferentWhere });
     assert.deepEqual(select.referenten.select, { referent: { select: oeffentlicherReferentSelect } });
@@ -64,7 +64,7 @@ function vorbereiten() {
     organisationsform: "SCHILF", status: "VEROEFFENTLICHT",
     beginn: new Date("2026-09-29T12:00:00Z"), ende: new Date("2026-09-29T14:00:00Z"),
     veranstaltungsort: { name: "Grundschule am Beispielplatz", ort: "Memmingen", istOnline: false },
-    bezirk: { name: "Memmingen-Unterallgäu", users: [{ name: "Anna Musterfrau" }, { name: "Michael Beispielmann" }] },
+    bezirk: { name: "Memmingen-Unterallgäu", users: [{ name: "Anna Musterfrau", role: "ADMIN" }, { name: "Michael Beispielmann", role: "ADMIN" }, { name: "Schulamt Muster", role: "SCHULAMT" }] },
     referenten: [{ referent: { vorname: "Katrin", nachname: "Müller" } }],
   };
   abfragen = 0;
@@ -78,7 +78,7 @@ function anfrage(parameter = `id=${kennung}&anzahl=3`) {
 }
 
 (async () => {
-  for (const rolle of ["REFERENT", "ADMIN", "RVS"]) {
+  for (const rolle of ["REFERENT", "ADMIN", "SCHULAMT", "RVS"]) {
     for (const status of ["VEROEFFENTLICHT", "ARCHIVIERT"]) {
       vorbereiten();
       user.role = rolle;
@@ -94,6 +94,11 @@ function anfrage(parameter = `id=${kennung}&anzahl=3`) {
       assert.equal(ausgaben[0].daten.ort, "Grundschule am Beispielplatz, Memmingen");
     }
   }
+  // Ohne aktiven BdB unterschreibt das Schulamt; mit BdB bleibt die Bescheinigung wie bisher.
+  vorbereiten();
+  fortbildung.bezirk.users = [{ name: "Schulamt Muster", role: "SCHULAMT" }];
+  assert.equal((await GET(anfrage())).status, 200);
+  assert.deepEqual(ausgaben[0].daten.bdbs.map((bdb) => bdb.name), ["Schulamt Muster"]);
   for (const rolle of [null, "UNBEKANNT"]) {
     vorbereiten();
     user = rolle ? { ...user, role: rolle } : null;
@@ -135,7 +140,7 @@ function anfrage(parameter = `id=${kennung}&anzahl=3`) {
     assert.equal((await GET(anfrage())).status, 409);
   }
   for (const namen of [[], [null], [" "], ["Anna Musterfrau", null]]) {
-    vorbereiten(); fortbildung.bezirk.users = namen.map((name) => ({ name }));
+    vorbereiten(); fortbildung.bezirk.users = namen.map((name) => ({ name, role: "ADMIN" }));
     assert.equal((await GET(anfrage())).status, 409);
     assert.equal(ausgaben.length, 0);
   }

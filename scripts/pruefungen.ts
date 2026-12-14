@@ -26,6 +26,8 @@ import { filtereOrte, kompetenzAuswahlUmschalten } from "@/lib/formularauswahl";
 import { ferienStatus, terminWarnung } from "@/lib/ferien";
 import { bildeSlug } from "@/lib/queries";
 import { filterZuWhere, leseFilter, suchbegriffe } from "@/lib/filter";
+import { THEMENZUGRIFFE, findeThemenzugriff, passtZuThema } from "@/constants/themenzugriffe";
+import { kalenderAuswahl, kalenderBelegung, kalenderUrl } from "@/lib/kalenderAnsicht";
 import { adminBereichUrl, aktivesMenueziel, einreichungenUrl, fortbildungsDetailUrl, leseAdminKontext } from "@/lib/adminNavigation";
 import { arbeitslisten } from "@/components/admin/Arbeitslisten";
 import { mapFibsLehrgang } from "@/lib/fibs/mapper";
@@ -34,7 +36,7 @@ import {
   bestimmeFibsAnmeldestatus,
   fibsStatusText,
 } from "@/lib/fibs/status";
-import { fehlendeReferentIds, pruefeVeroeffentlichung, FortbildungSchema, formDataZuEingabe, fehlerTab } from "@/lib/validation/fortbildung";
+import { aktuelleTerminfehler, fehlendeReferentIds, pruefeVeroeffentlichung, FortbildungSchema, formDataZuEingabe, fehlerTab, zuFeldFehlern } from "@/lib/validation/fortbildung";
 import { readFileSync } from "node:fs";
 import jsQR from "jsqr";
 import { qrMatrix } from "@/lib/qr";
@@ -91,6 +93,11 @@ for (const [herkunft, menue] of [
   pruefe(`Rückweg aus ${herkunft}`, aktivesMenueziel(detail.pathname, detail.searchParams, "ADMIN"), menue);
 }
 
+for (const rolle of ["RVS", "ADMIN", "SCHULAMT"] as const) {
+  pruefe(`${rolle}: Schulamtsstatistik hat einen eigenen Menüpunkt`, aktivesMenueziel("/admin/statistik", new URLSearchParams("jahr=2026"), rolle), "/admin/statistik");
+}
+pruefe("Rückweg aus der Schulamtsstatistik", aktivesMenueziel("/admin/fortbildungen/termin", new URLSearchParams({ zurueck: "/admin/statistik?jahr=2026#veranstaltungen" }), "SCHULAMT"), "/admin/statistik");
+
 console.log("\nFormularauswahl");
 pruefe("Unterkompetenz setzt nicht den gesamten Bereich", kompetenzAuswahlUmschalten([], "3.2", true), ["3.2"]);
 pruefe("Unterkompetenz abwählen lässt expliziten Bereich stehen", kompetenzAuswahlUmschalten(["3", "3.2"], "3.2", false), ["3"]);
@@ -110,7 +117,36 @@ pruefe("Kalender zeigt sechs volle Wochen", septemberRaster.length, 42);
 pruefe("Monatswechsel über Jahresgrenze", berlinIsoDatum(kalenderMonat(new Date("2026-12-15T12:00:00Z"), 1)), "2027-01-01");
 pruefe("Monatswechsel rückwärts", berlinIsoDatum(kalenderMonat(new Date("2027-01-15T12:00:00Z"), -1)), "2026-12-01");
 pruefe("Berliner Datum bestimmt Kalendermonat", berlinIsoDatum(kalenderMonat(new Date("2026-08-31T23:00:00Z"))), "2026-09-01");
+const woche = kalenderAuswahl({ datum: "2027-01-01", tag: "2027-01-01" }, "woche");
+pruefe("Wochenansicht umfasst auch Tage des angrenzenden Jahres", [berlinIsoDatum(woche.montag), berlinIsoDatum(woche.sonntag)], ["2026-12-28", "2027-01-03"]);
+const maerz = kalenderAuswahl({ monat: "2027-03", tag: "2027-02-29" }, "woche");
+pruefe("Alter Monatslink bleibt eine Monatsansicht", maerz.modus, "monat");
+pruefe("Ungültiges Tagesdatum wird verworfen", maerz.tag, undefined);
+pruefe("Abfragegrenzen berücksichtigen die Berliner Sommerzeit", [maerz.von.toISOString(), maerz.bisOffen.toISOString()], ["2027-02-28T23:00:00.000Z", "2027-03-31T22:00:00.000Z"]);
+pruefe("Suche und Bezirk bleiben beim Ansichtswechsel erhalten",
+  kalenderUrl("/uamm/kalender", { monat: "2026-12", q: "Lesen", bezirk: "a" }, "monat", woche.tag, woche.tag),
+  "/uamm/kalender?q=Lesen&bezirk=a&ansicht=monat&datum=2027-01-01&tag=2027-01-01");
+const mehrtaegig = { beginn: new Date("2026-12-31T22:00:00Z"), ende: new Date("2027-01-02T01:00:00Z") };
+const belegung = kalenderBelegung(woche, [mehrtaegig]);
+pruefe("Mehrtägige Fortbildung erscheint am ausgewählten Folgetag", belegung.sichtbar, [mehrtaegig]);
+pruefe("An jedem betroffenen Tag wird genau ein Termin gezählt", [...belegung.nachTag.values()], [0, 0, 0, 1, 1, 1, 0]);
 pruefe("Schaltjahr zeigt 29. Februar", kalenderTage(new Date("2028-02-15T12:00:00Z")).some((tag) => berlinIsoDatum(tag) === "2028-02-29"), true);
+{
+  const leer = { titel: "", kurztitel: null, fach: null, schlagworte: [], hatDigComp: false };
+  const daz = findeThemenzugriff("daz")!;
+  pruefe("Quicklink DaZ trifft nicht jedes „dazu“", passtZuThema({ ...leer, titel: "Was gehört dazu?" }, daz), false);
+  pruefe("Quicklink DaZ trifft die Abkürzung", passtZuThema({ ...leer, titel: "DaZ in der Grundschule" }, daz), true);
+  pruefe("Quicklink sucht nicht im Ortsnamen", passtZuThema({ ...leer, titel: "Erste Hilfe" }, findeThemenzugriff("sport")!), false);
+  pruefe("Quicklink Musik über das Fach", passtZuThema({ ...leer, titel: "Singen im Unterricht", fach: "Musik" }, findeThemenzugriff("musik")!), true);
+  pruefe("Quicklink Digitalisierung über DigCompEdu", passtZuThema({ ...leer, titel: "Lernräume", hatDigComp: true }, findeThemenzugriff("digitalisierung")!), true);
+  pruefe("Quicklink Digitalisierung nicht über Pflicht-Schlagwort Medienteam", passtZuThema({ ...leer, titel: "Erste Hilfe", schlagworte: [] }, findeThemenzugriff("digitalisierung")!), false);
+  pruefe("Unbekanntes Thema wird verworfen", leseFilter({ thema: "gibtsnicht" }).thema, undefined);
+  const themaWhere = JSON.stringify(filterZuWhere(leseFilter({ thema: "daz" })));
+  pruefe("Themenfilter sucht nicht in der Beschreibung", themaWhere.includes("beschreibungText"), false);
+  pruefe("Themenfilter schließt Pflicht-Schlagworte aus", themaWhere.includes('"istPflicht":false'), true);
+  pruefe("Themenfilter beachtet bei DaZ die Schreibweise", themaWhere.includes('{"contains":"DaZ"}'), true);
+  pruefe("Quicklink-Schlüssel sind eindeutig", new Set(THEMENZUGRIFFE.map((eintrag) => eintrag.schluessel)).size, THEMENZUGRIFFE.length);
+}
 pruefe("Kompetenzbereichsfilter findet auch Unterkompetenzen", JSON.stringify(filterZuWhere(leseFilter({ kb: "3" }))).includes('"startsWith":"3"'), true);
 
 console.log("\nHTML-Filterung");
@@ -173,11 +209,26 @@ for (const status of ["ENTWURF", "EINGEREICHT"]) {
   formular.delete("status");
   pruefe(`${status}: Fehlender Status führt nicht zu einem Entwurf`, FortbildungSchema.safeParse(formDataZuEingabe(formular)).success, false);
   formular.set("status", status);
+  formular.set("beschreibungHtml", "");
+  pruefe(`${status}: Ohne Beschreibung lässt sich nur der Entwurf speichern`, FortbildungSchema.safeParse(formDataZuEingabe(formular)).success, status === "ENTWURF");
+  formular.set("beschreibungHtml", "<p>Eine schulinterne Fortbildung.</p>");
   formular.delete("bezirkId");
   pruefe(`${status}: Ausschreibung ohne Bezirk wird abgewiesen`, FortbildungSchema.safeParse(formDataZuEingabe(formular)).success, false);
   formular.set("bezirkId", "00000000-0000-4000-8000-000000000010");
-  formular.set("ende", "16.9.2026 8:00");
-  pruefe(`${status}: Ende vor Beginn bleibt verboten`, FortbildungSchema.safeParse(formDataZuEingabe(formular)).success, false);
+  formular.set("beginn", "17.12.2026 15:30");
+  formular.set("ende", "17.12.2026 15:00");
+  const vorKorrektur = formDataZuEingabe(formular);
+  const datumFehler = FortbildungSchema.safeParse(vorKorrektur);
+  pruefe(`${status}: Ende vor Beginn bleibt verboten`, datumFehler.success, false);
+  if (!datumFehler.success) {
+    const stand = { fehler: zuFeldFehlern(datumFehler.error), gepruefterTermin: vorKorrektur };
+    pruefe(`${status}: Der Datumsfehler bleibt bei unveränderter Eingabe sichtbar`, aktuelleTerminfehler(stand, vorKorrektur).ende, "Das Ende muss nach dem Beginn liegen.");
+    pruefe(`${status}: Änderung des Beginns macht den alten Endzeitfehler hinfällig`, aktuelleTerminfehler(stand, { ...vorKorrektur, beginn: "17.12.2026 14:30" }).ende, undefined);
+    formular.set("ende", "17.12.2026 16:30");
+    const nachKorrektur = formDataZuEingabe(formular);
+    pruefe(`${status}: Korrigierter Termin ist gültig`, FortbildungSchema.safeParse(nachKorrektur).success, true);
+    pruefe(`${status}: Korrektur des Endes entfernt den alten Fehler`, aktuelleTerminfehler(stand, nachKorrektur).ende, undefined);
+  }
 }
 pruefe("Listenfehler führt zum Schlagwort-Abschnitt", fehlerTab("schlagworte.0"), "zielgruppe");
 pruefe("Listenfehler führt zum Referenten-Abschnitt", fehlerTab("referenten.0"), "referenten");

@@ -16,7 +16,7 @@ export async function korrigiereDauer(
 ): Promise<FormularState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN", "REFERENT");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT", "REFERENT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;

@@ -6,6 +6,8 @@ const isDev = process.env.NODE_ENV !== "production";
 const scriptSrc = `'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`;
 
 const nextConfig: NextConfig = {
+  // ExcelJS lädt den optionalen S3-Client von unzipper nur bei S3-Importen.
+  serverExternalPackages: ["exceljs"],
   outputFileTracingIncludes: {
     "/api/admin/export/teilnahmebescheinigung": ["./src/assets/teilnahmebescheinigung/*"],
     "/api/admin/fortbildungen/*/aushang": ["./public/marke/apple-touch-icon-v1.png", "./public/logo.*"],

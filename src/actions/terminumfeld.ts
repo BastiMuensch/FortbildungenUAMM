@@ -2,8 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { ERFASSER, requireRole } from "@/lib/auth";
-import { organisationsformKurz } from "@/constants/fortbildung";
-import { berlinIsoDatum, formatDatum, formatZeit } from "@/lib/datetime";
+import { organisationsformKurz, istBezirksVerwaltung } from "@/constants/fortbildung";
+import { berlinIsoDatum, formatDatum, formatZeit, kalenderMonat } from "@/lib/datetime";
 import { operativeFortbildungWhere } from "@/lib/schuljahr";
 
 /**
@@ -66,12 +66,9 @@ export async function ladeTerminumfeld(eingabe: {
 
   // Der Kalender zeigt den Monat des Beginns, großzügig gerundet, damit auch
   // die angrenzenden Tage des Rasters gefüllt sind.
-  const monatsStart = new Date(
-    Date.UTC(beginn.getUTCFullYear(), beginn.getUTCMonth() - 1, 20),
-  );
-  const monatsEnde = new Date(
-    Date.UTC(beginn.getUTCFullYear(), beginn.getUTCMonth() + 1, 10),
-  );
+  const monatsAnker = kalenderMonat(beginn);
+  const monatsStart = new Date(Date.UTC(monatsAnker.getUTCFullYear(), monatsAnker.getUTCMonth() - 1, 20));
+  const monatsEnde = new Date(Date.UTC(monatsAnker.getUTCFullYear(), monatsAnker.getUTCMonth() + 1, 10));
 
   // Abgesagte und archivierte Termine belegen nichts.
   const relevant = {
@@ -104,7 +101,7 @@ export async function ladeTerminumfeld(eingabe: {
   const eigener = (f: (typeof treffer)[number]) =>
     user.role === "RVS" ||
     (f.bezirk.aktiv && user.bezirkIds.includes(f.bezirkId) &&
-      (user.role === "ADMIN" ||
+      (istBezirksVerwaltung(user.role) ||
         f.createdById === user.id ||
         (user.referentId !== null && f.referenten.some((r) => r.referentId === user.referentId))));
 

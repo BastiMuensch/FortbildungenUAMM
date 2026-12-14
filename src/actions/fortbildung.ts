@@ -48,7 +48,7 @@ export async function saveFortbildung(
   const bestehend = id
     ? await prisma.fortbildung.findUnique({
         where: { id, AND: [fortbildungScope(user)] },
-        select: { id: true, titel: true, beginn: true, status: true, schuljahr: true, updatedAt: true, createdById: true },
+        select: { id: true, titel: true, beginn: true, status: true, schilfOeffentlich: true, schuljahr: true, updatedAt: true, createdById: true },
       })
     : null;
   // Referentinnen und Referenten dürfen nur an ihre eigenen Termine.
@@ -65,14 +65,17 @@ export async function saveFortbildung(
     return konflikt;
   }
 
-  const geparst = FortbildungSchema.safeParse(formDataZuEingabe(formData));
+  const eingabe = formDataZuEingabe(formData);
+  const gepruefterTermin = { beginn: eingabe.beginn, ende: eingabe.ende };
+  if (!id && formData.get("speicherart") === "entwurf") eingabe.status = "ENTWURF";
+  const geparst = FortbildungSchema.safeParse(eingabe);
   if (!geparst.success) {
-    return { fehler: zuFeldFehlern(geparst.error) };
+    return { fehler: zuFeldFehlern(geparst.error), gepruefterTermin };
   }
 
   const daten = geparst.data;
   if (!id && istSchuljahrAbgelaufen(daten.beginn)) {
-    return { fehler: { beginn: "Für ein abgelaufenes Schuljahr können keine neuen Fortbildungen angelegt werden." } };
+    return { fehler: { beginn: "Für ein abgelaufenes Schuljahr können keine neuen Fortbildungen angelegt werden." }, gepruefterTermin };
   }
   try {
     await pruefeBezirk(user, daten.bezirkId);
@@ -152,6 +155,14 @@ export async function saveFortbildung(
   const beschreibungHtml = sanitizeBeschreibung(daten.beschreibungHtml);
   const beschreibungText = htmlZuText(beschreibungHtml);
 
+  const istSchilf = daten.organisationsform === "SCHILF";
+  const schilfOeffentlich = istSchilf
+    && ((darfFreigeben(user.role) ? daten.schilfOeffentlich : undefined) ?? bestehend?.schilfOeffentlich ?? false);
+  const auditDetails = {
+    titel: daten.titel,
+    status: daten.status,
+    ...(istSchilf ? { schilfOeffentlich } : {}),
+  };
   const basisDaten = {
     bezirkId: daten.bezirkId,
     titel: daten.titel,
@@ -159,6 +170,7 @@ export async function saveFortbildung(
     beschreibungHtml,
     beschreibungText,
     organisationsform: daten.organisationsform,
+    schilfOeffentlich,
     maxTn: daten.maxTn,
     format: daten.format,
     beginn: daten.beginn,
@@ -189,7 +201,7 @@ export async function saveFortbildung(
   if (bestehend) {
     const id = bestehend.id;
     if (bestehend.schuljahr !== schuljahrFuerDatum(daten.beginn)) {
-      return { fehler: { beginn: "Der Termin kann nicht in ein anderes Schuljahr verschoben werden. Bitte für die neue Planung eine Kopie anlegen." } };
+      return { fehler: { beginn: "Der Termin kann nicht in ein anderes Schuljahr verschoben werden. Bitte für die neue Planung eine Kopie anlegen." }, gepruefterTermin };
     }
 
     // Beim Schreiben zugleich Frist, Zugriff und Formularstand prüfen.
@@ -229,7 +241,7 @@ export async function saveFortbildung(
       aktion: "UPDATE",
       entitaet: "Fortbildung",
       entitaetId: id,
-      details: { titel: daten.titel, status: daten.status },
+      details: auditDetails,
     });
   } else {
     fortbildungId = crypto.randomUUID();
@@ -249,13 +261,11 @@ export async function saveFortbildung(
       aktion: "CREATE",
       entitaet: "Fortbildung",
       entitaetId: fortbildungId,
-      details: { titel: daten.titel, status: daten.status },
+      details: auditDetails,
     });
   }
 
-  revalidatePath("/admin", "layout");
-  revalidatePath("/fortbildungen");
-  revalidatePath("/kalender");
+  revalidatePath("/", "layout");
 
   const kontext = {
     bezirk: daten.bezirkId,
@@ -392,7 +402,7 @@ export async function duplizieren(id: string) {
 }
 
 export async function loeschen(id: string) {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   if (!(await darfBearbeiten(user, id))) throw new AuthError("Kein Zugriff auf diese Fortbildung.");
   const fortbildung = await prisma.fortbildung.findUnique({

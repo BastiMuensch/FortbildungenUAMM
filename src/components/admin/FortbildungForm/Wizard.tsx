@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,10 +10,11 @@ import {
 } from "lucide-react";
 
 import { saveFortbildung } from "@/actions/fortbildung";
-import type { FormularState } from "@/lib/validation/fortbildung";
+import { aktuelleTerminfehler, type FormularState } from "@/lib/validation/fortbildung";
 import { formatZeitraum, parseDatumZeitEingabe } from "@/lib/datetime";
 import {
   formatLabel,
+  istInterneSchilf,
   niveaustufeLabel,
   organisationsformLabel,
   schulartLabel,
@@ -49,8 +50,8 @@ import type {
  * weitergeht. Damit lässt sich keine Angabe mehr übersehen, die im
  * Reiterformular in einem geschlossenen Reiter unsichtbar geblieben wäre.
  *
- * Der letzte Schritt fasst alles zusammen. Als Entwurf lässt sich jederzeit
- * speichern — auch unvollständig, sonst ginge angefangene Arbeit verloren.
+ * Der letzte Schritt fasst alles zusammen. Mit vollständigen Eckdaten
+ * lässt sich die Fortbildung schon in den früheren Schritten als Entwurf speichern.
  * Vollständig sein muss erst, was veröffentlicht wird.
  */
 export function FortbildungWizard({
@@ -61,6 +62,8 @@ export function FortbildungWizard({
   bezirke,
   darfVeroeffentlichen,
   rueckkehrUrl,
+  startDatum,
+  startBezirk,
 }: {
   orte: OrtOption[];
   kompetenzBereiche: KompetenzBereichOption[];
@@ -69,19 +72,21 @@ export function FortbildungWizard({
   bezirke: BezirkOption[];
   darfVeroeffentlichen: boolean;
   rueckkehrUrl?: string;
+  startDatum?: string;
+  startBezirk?: string;
 }) {
   const action = saveFortbildung.bind(null, null);
   const [state, formAction] = useActionState<FormularState, FormData>(action, {});
 
   const [index, setIndex] = useState(0);
-  const [lokaleFehler, setLokaleFehler] = useState<Record<string, string>>({});
+  const [lokalePruefung, setLokalePruefung] = useState<FormularState>({});
   const formularRef = useRef<HTMLFormElement>(null);
 
-  const zustand = useFortbildungState(undefined, orte, bezirke.length === 1 ? bezirke[0]!.id : "");
+  const zustand = useFortbildungState(undefined, orte, startBezirk ?? (bezirke.length === 1 ? bezirke[0]!.id : ""), startDatum);
   const pflichtSchlagworte = bezirke.find((b) => b.id === zustand.bezirkId)?.pflichtSchlagworte ?? [];
   const passendeReferenten = referenten.filter((r) => r.bezirkIds.includes(zustand.bezirkId));
-  const serverFehler = useMemo(() => state.fehler ?? {}, [state.fehler]);
-  const fehler = { ...lokaleFehler, ...serverFehler };
+  const serverFehler = aktuelleTerminfehler(state, zustand);
+  const fehler = { ...aktuelleTerminfehler(lokalePruefung, zustand), ...serverFehler };
 
   const schritt = SCHRITTE[index]!;
   const letzter = index === SCHRITTE.length - 1;
@@ -94,24 +99,27 @@ export function FortbildungWizard({
     );
 
     if (Object.keys(gefunden).length > 0) {
-      setLokaleFehler(gefunden);
+      setLokalePruefung({
+        fehler: gefunden,
+        gepruefterTermin: { beginn: zustand.beginn, ende: zustand.ende },
+      });
       return;
     }
 
-    setLokaleFehler({});
+    setLokalePruefung({});
     setIndex((i) => Math.min(i + 1, SCHRITTE.length - 1));
     formularRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function zurueck() {
-    setLokaleFehler({});
+    setLokalePruefung({});
     setIndex((i) => Math.max(i - 1, 0));
   }
 
   /** Bereits abgeschlossene Schritte lassen sich direkt anspringen. */
   function springe(ziel: number) {
     if (ziel > index) return;
-    setLokaleFehler({});
+    setLokalePruefung({});
     setIndex(ziel);
   }
 
@@ -143,7 +151,7 @@ export function FortbildungWizard({
         fehler={serverFehler}
         onAbschnitt={(abschnitt) => {
           const ziel = SCHRITTE.findIndex((s) => s.id === abschnitt);
-          if (ziel >= 0) { setLokaleFehler({}); setIndex(ziel); }
+          if (ziel >= 0) { setLokalePruefung({}); setIndex(ziel); }
         }}
       />
 
@@ -197,12 +205,15 @@ export function FortbildungWizard({
         ) : null}
 
         {letzter ? (
-          <Speichern status={zustand.status} />
+          <Speichern status={zustand.status} intern={istInterneSchilf(zustand)} />
         ) : (
-          <Button type="button" onClick={weiter}>
-            Weiter
-            <ArrowRight className="size-4" aria-hidden />
-          </Button>
+          <>
+            <Button type="button" onClick={weiter}>
+              Weiter
+              <ArrowRight className="size-4" aria-hidden />
+            </Button>
+            <Speichern status="ENTWURF" direktAlsEntwurf />
+          </>
         )}
 
         <Button

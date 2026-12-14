@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BdbEinladung } from "@/lib/bdbEinladungTypes";
 import { formatDatumZeit } from "@/lib/datetime";
+import { rolleLabel } from "@/constants/fortbildung";
 
 type Bezirk = { id: string; name: string; kuerzel: string; aktiv: boolean; pflichtSchlagworte: string[] };
 type Bdb = { id: string; name: string | null; email: string; role: string; isActive: boolean; bezirke: Array<{ id: string; name: string }>; einladung: BdbEinladung | null };
@@ -31,16 +32,17 @@ export function BezirksVerwaltung({ bezirke, bdbs }: { bezirke: Bezirk[]; bdbs: 
       </div>
     </section>
     <section className="border p-5">
-      <h2 className="font-semibold">BdB einladen</h2>
-      <p className="mt-1 text-sm text-muted-foreground">BdBs verwalten nur die hier zugeordneten Bezirke.</p>
+      <h2 className="font-semibold">BdB oder Schulamt einladen</h2>
+      <p className="mt-1 text-sm text-muted-foreground">BdB- und Schulamtskonten verwalten nur die hier zugeordneten Bezirke. Schulamtskonten richten zusätzlich die Zugänge ihrer eigenen Referentinnen und Referenten ein und pflegen die Schulamtsstatistik.</p>
       <form action={bdbAction} className="mt-4 space-y-3">
+        <label className="block space-y-1 text-sm" htmlFor="neues-konto-rolle">Rolle<select id="neues-konto-rolle" name="rolle" defaultValue="ADMIN" className="block h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="ADMIN">BdB</option><option value="SCHULAMT">Schulamt</option></select></label>
         <label className="block space-y-1 text-sm" htmlFor="neuer-bdb-name">Name<Input id="neuer-bdb-name" name="name" required placeholder="Vor- und Nachname" /></label>
         <label className="block space-y-1 text-sm" htmlFor="neuer-bdb-email">E-Mail-Adresse<Input id="neuer-bdb-email" name="email" required type="email" placeholder="name@schule.bayern.de" /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="aktiv" defaultChecked /> Konto aktiv</label>
         <fieldset><legend className="mb-2 text-sm font-medium">Zuständige Bezirke</legend><div className="space-y-2">
           {bezirke.filter((bezirk) => bezirk.aktiv).map((bezirk) => <label className="flex items-center gap-2 text-sm" key={bezirk.id}><input name="bezirkIds" value={bezirk.id} type="checkbox" />{bezirk.name}</label>)}
         </div></fieldset>
-        <Button type="submit" disabled={bdbPending}>{bdbPending ? "Wird angelegt …" : "BdB einladen"}</Button>
+        <Button type="submit" disabled={bdbPending}>{bdbPending ? "Wird angelegt …" : "Konto einladen"}</Button>
       </form>
       {bdbState.fehler?._ ? <p className="mt-3 text-sm text-destructive">{bdbState.fehler._}</p> : null}
       {bdbState.fehler?.email ? <p className="mt-3 text-sm text-destructive">{bdbState.fehler.email}</p> : null}
@@ -68,11 +70,12 @@ function BdbZeile({ bdb, bezirke }: { bdb: Bdb; bezirke: Bezirk[] }) {
   const [linkState, linkAction, linkPending] = useActionState(() => erzeugeBdbZugangslink(bdb.id), {});
   const zugeordnet = new Set(bdb.bezirke.map((bezirk) => bezirk.id));
   return <details className="py-3 text-sm">
-    <summary className="cursor-pointer"><span className="font-medium">{bdb.name ?? bdb.email}</span> · BdB{!bdb.isActive ? " · deaktiviert" : ""} · {einladungsKurzstatus(bdb.einladung)}<span className="text-muted-foreground"> · {bdb.bezirke.map((bezirk) => bezirk.name).join(", ") || "ohne Bezirk"}</span></summary>
+    <summary className="cursor-pointer"><span className="font-medium">{bdb.name ?? bdb.email}</span> · {rolleLabel(bdb.role)}{!bdb.isActive ? " · deaktiviert" : ""} · {einladungsKurzstatus(bdb.einladung)}<span className="text-muted-foreground"> · {bdb.bezirke.map((bezirk) => bezirk.name).join(", ") || "ohne Bezirk"}</span></summary>
     <form action={action} className="mt-3 space-y-2">
       <Input name="name" required defaultValue={bdb.name ?? ""} aria-label={`Name von ${bdb.email}`} />
       <Input name="email" required type="email" defaultValue={bdb.email} aria-label={`E-Mail von ${bdb.email}`} />
       <label className="flex items-center gap-2"><input type="checkbox" name="aktiv" defaultChecked={bdb.isActive} /> Konto aktiv</label>
+      <label className="block space-y-1" htmlFor={`rolle-${bdb.id}`}>Rolle<select id={`rolle-${bdb.id}`} name="rolle" defaultValue={bdb.role} className="block h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="ADMIN">BdB</option><option value="SCHULAMT">Schulamt</option></select><span className="block text-xs text-muted-foreground">Ein Rollenwechsel beendet die laufenden Sitzungen des Kontos.</span></label>
       <div className="space-y-1">{bezirke.filter((bezirk) => bezirk.aktiv).map((bezirk) => <label className="flex items-center gap-2" key={bezirk.id}><input name="bezirkIds" value={bezirk.id} type="checkbox" defaultChecked={zugeordnet.has(bezirk.id)} />{bezirk.name}</label>)}</div>
       <Button type="submit" size="sm" variant="outline" disabled={pending}>{pending ? "Speichert …" : "Zuständigkeiten speichern"}</Button>
     </form>

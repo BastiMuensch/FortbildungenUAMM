@@ -21,11 +21,13 @@ import { Label } from "@/components/ui/label";
 export function FreigabeLeiste({
   id,
   titel,
+  intern,
   lehrgangsnummer,
   bearbeitenUrl,
 }: {
   id: string;
   titel: string;
+  intern: boolean;
   lehrgangsnummer?: string | null;
   bearbeitenUrl?: string;
 }) {
@@ -76,7 +78,7 @@ export function FreigabeLeiste({
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <form action={freigeben.bind(null, id)}>
-            <FreigabeKnopf />
+            <FreigabeKnopf intern={intern} />
           </form>
 
           <Button
@@ -110,12 +112,12 @@ export function FreigabeLeiste({
   );
 }
 
-function FreigabeKnopf() {
+function FreigabeKnopf({ intern }: { intern: boolean }) {
   const { pending } = useFormStatus();
   return (
     <Button type="submit" disabled={pending}>
       <Check className="size-4" aria-hidden />
-      {pending ? "Wird freigegeben …" : "Freigeben und veröffentlichen"}
+      {pending ? "Wird freigegeben …" : intern ? "Intern freigeben" : "Freigeben und veröffentlichen"}
     </Button>
   );
 }

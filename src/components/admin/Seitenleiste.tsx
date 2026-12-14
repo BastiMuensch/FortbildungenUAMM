@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { CalendarDays, ExternalLink, Files, LayoutDashboard, LogOut, Menu, Settings, Users, X, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarDays, ExternalLink, Files, LayoutDashboard, LogOut, Menu, Settings, Users, X, type LucideIcon } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { Marke } from "@/components/Marke";
@@ -19,11 +19,15 @@ interface Eintrag {
   icon: LucideIcon;
 }
 
-const PLANUNG: Eintrag[] = [
-  { href: "/admin", label: "Übersicht", icon: LayoutDashboard },
-  { href: "/admin/kalender", label: "Kalender", icon: CalendarDays },
-  { href: "/admin/katalog", label: "Berichte & Katalog", icon: Files },
-];
+/** Die Jahresmeldung an die Regierung ist für Schulämter Kernaufgabe und steht deshalb direkt im Menü. */
+function planung(rolle: Rolle): Eintrag[] {
+  return [
+    { href: "/admin", label: "Übersicht", icon: LayoutDashboard },
+    { href: "/admin/kalender", label: "Kalender", icon: CalendarDays },
+    { href: "/admin/katalog", label: "Berichte & Katalog", icon: Files },
+    ...(darfFreigeben(rolle) ? [{ href: "/admin/statistik", label: "Schulamtsstatistik", icon: BarChart3 }] : []),
+  ];
+}
 
 const ORGANISATION: Eintrag[] = [
   { href: "/admin/personen", label: "Personen & Zugänge", icon: Users },
@@ -52,7 +56,7 @@ export function Seitenleiste({
   const aktiv = aktivesMenueziel(pfad, suchparameter, rolle);
   const gruppen = [
     { titel: "Fortbildungen", punkte: arbeitslisten(rolle) },
-    { titel: "Planung & Berichte", punkte: PLANUNG },
+    { titel: "Planung & Berichte", punkte: planung(rolle) },
     ...(darfFreigeben(rolle) ? [{ titel: "Organisation", punkte: ORGANISATION }] : []),
   ];
   const startseiteHref = adminBereichUrl("/admin", navigationsParameter);

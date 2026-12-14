@@ -1,3 +1,4 @@
+import { findeThemenzugriff } from "@/constants/themenzugriffe";
 import type { Prisma } from "@prisma/client";
 import { parseSchuljahr, schuljahrWhere } from "@/lib/schuljahr";
 
@@ -26,6 +27,8 @@ import {
  */
 export interface FortbildungFilter {
   q?: string;
+  /** Quicklink der Startseite, siehe src/constants/themenzugriffe.ts. */
+  thema?: string;
   von?: string;
   bis?: string;
   organisationsform?: string;
@@ -58,6 +61,7 @@ export function leseFilter(params: SuchParameter): FortbildungFilter {
 
   return {
     q: einzeln("q"),
+    thema: findeThemenzugriff(einzeln("thema"))?.schluessel,
     von: einzeln("von"),
     bis: einzeln("bis"),
     organisationsform: erlaubt(einzeln("organisationsform"), ORGANISATIONSFORM_VALUES),
@@ -109,6 +113,22 @@ export function filterZuWhere(filter: FortbildungFilter): Prisma.FortbildungWher
         },
       ],
     });
+  }
+
+  const thema = findeThemenzugriff(filter.thema);
+  if (thema) {
+    const oder: Prisma.FortbildungWhereInput[] = [];
+    for (const { text, exakt } of thema.woerter) {
+      const bedingung = exakt ? { contains: text } : { contains: text, mode: "insensitive" as const };
+      oder.push(
+        { titel: bedingung },
+        { kurztitel: bedingung },
+        { fach: bedingung },
+        { schlagworte: { some: { schlagwort: { istPflicht: false, name: bedingung } } } },
+      );
+    }
+    if (thema.mitDigComp) oder.push({ kompetenzen: { some: {} } });
+    und.push({ OR: oder });
   }
 
   const von = tagesGrenze(filter.von, "start");
@@ -220,6 +240,8 @@ export function beschreibeFilter(
   const chips: FilterChip[] = [];
 
   if (filter.q) chips.push({ param: "q", art: "Suche", wert: `„${filter.q}“` });
+  const thema = findeThemenzugriff(filter.thema);
+  if (thema) chips.push({ param: "thema", art: thema.gruppe === "FACH" ? "Fach" : "Thema", wert: thema.label });
   if (filter.schulart) {
     chips.push({
       param: "schulart",

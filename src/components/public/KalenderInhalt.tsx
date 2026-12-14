@@ -1,159 +1,124 @@
-import { bereichsPfad, type OeffentlicherBezirk } from "@/lib/oeffentlicherBereich";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
+import { ArrowRight, Search } from "lucide-react";
+import { KalenderAnsicht } from "@/components/KalenderAnsicht";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { prisma } from "@/lib/prisma";
 import { fortbildungKachelSelect, oeffentlicheFortbildungWhere } from "@/lib/queries";
-import { berlinIsoDatum, formatMonatJahr } from "@/lib/datetime";
 import { baueUrl, filterZuWhere, leseFilter, type SuchParameter } from "@/lib/filter";
-import { FERIEN_GEPFLEGT_BIS } from "@/lib/ferien";
-import { Monatskalender } from "@/components/public/Monatskalender";
-import { OeffentlicheFilterLeiste } from "@/components/public/OeffentlicheFilterLeiste";
-import { Button } from "@/components/ui/button";
+import { kalenderAuswahl, kalenderBelegung, kalenderUrl } from "@/lib/kalenderAnsicht";
+import { bereichsPfad, type OeffentlicherBezirk } from "@/lib/oeffentlicherBereich";
+import { ladeSchulamt } from "@/lib/schulamt";
+import { VERANSTALTUNGSFORMATE } from "@/constants/fortbildung";
+import { FortbildungKarte } from "./FortbildungKarte";
+import { Bezirkskontakt } from "./Bezirkskontakt";
+import { ThemenZugriffe } from "./ThemenZugriffe";
 
 export async function KalenderInhalt({
-  searchParams, bezirk,
+  searchParams, bezirk, startseite = false,
 }: {
   searchParams: Promise<SuchParameter>;
   bezirk?: OeffentlicherBezirk;
+  startseite?: boolean;
 }) {
   const basis = bereichsPfad(bezirk);
+  const pfad = startseite ? basis || "/" : `${basis}/kalender`;
   const params = { ...await searchParams };
-  // Das Schulamt kommt verbindlich aus dem Pfad, nicht aus veränderbaren Filtern.
   if (bezirk) delete params.bezirk;
-  const monat = typeof params.monat === "string" ? params.monat : undefined;
   const filter = leseFilter(params);
-  const { jahr, monatsIndex } = leseMonat(monat);
+  const auswahl = kalenderAuswahl(params, startseite ? "woche" : "monat");
+  const eingrenzung = [oeffentlicheFortbildungWhere(bezirk?.id), filterZuWhere(filter)];
+  const [termine, bezirke, schulamt] = await Promise.all([
+    prisma.fortbildung.findMany({
+      where: { AND: [...eingrenzung, { beginn: { lt: auswahl.bisOffen }, ende: { gte: auswahl.von } }] },
+      orderBy: [{ beginn: "asc" }, { titel: "asc" }],
+      select: { ...fortbildungKachelSelect, maxTn: true },
+    }),
+    bezirk ? [] : prisma.bezirk.findMany({
+      where: { aktiv: true }, orderBy: { name: "asc" }, select: { id: true, name: true },
+    }),
+    ladeSchulamt(),
+  ]);
 
-  // Ein Monatsraster zeigt auch Tage der Nachbarmonate — die Abfrage muss
-  // deshalb etwas großzügiger sein als der Monat selbst.
-  const von = new Date(Date.UTC(jahr, monatsIndex - 1, 20));
-  const bis = new Date(Date.UTC(jahr, monatsIndex + 1, 10));
-
-  const fortbildungen = await prisma.fortbildung.findMany({
-    where: {
-      AND: [
-        oeffentlicheFortbildungWhere(bezirk?.id),
-        filterZuWhere(filter),
-        { beginn: { lte: bis } },
-        { ende: { gte: von } },
-      ],
-    },
+  const { nachTag, sichtbar } = kalenderBelegung(auswahl, termine);
+  const zurueck = kalenderUrl(pfad, params, auswahl.modus, auswahl.bezug, auswahl.tag);
+  const { ansicht: _ansicht, datum: _datum, tag: _tag, monat: _monat, ...listenFilter } = params;
+  const listenUrl = baueUrl(`${basis}/fortbildungen`, listenFilter, {});
+  const naechster = !termine.length ? await prisma.fortbildung.findFirst({
+    where: { AND: [...eingrenzung, { beginn: { gte: auswahl.bisOffen } }, { NOT: { status: "ABGESAGT" } }] },
     orderBy: { beginn: "asc" },
-    select: fortbildungKachelSelect,
-  });
-
-  const anker = new Date(Date.UTC(jahr, monatsIndex, 15));
-  const bezirke = await prisma.bezirk.findMany({
-      where: { aktiv: true, ...(bezirk ? { id: bezirk.id } : {}) },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    });
-  const vorheriger = monatsSchluessel(jahr, monatsIndex - 1);
-  const naechster = monatsSchluessel(jahr, monatsIndex + 1);
+    select: { ...fortbildungKachelSelect, maxTn: true },
+  }) : null;
+  const naechsterZeitraum = naechster && kalenderUrl(pfad, params, auswahl.modus, naechster.beginn);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {formatMonatJahr(anker)}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {fortbildungen.length}{" "}
-            {fortbildungen.length === 1 ? "Termin" : "Termine"} im Zeitraum
-          </p>
-        </div>
+    <div className="space-y-5">
+      <form method="get" action={pfad} aria-label="Fortbildungen im Kalender filtern"
+        className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-end gap-2 rounded-xl border bg-card p-3 sm:flex sm:flex-wrap sm:gap-3 sm:p-4">
+        {Object.entries({ ...params, ansicht: auswahl.modus }).map(([name, roh]) => {
+          if (["q", "format", "bezirk", "tag"].includes(name)) return null;
+          const wert = Array.isArray(roh) ? roh[0] : roh;
+          return wert ? <input key={name} type="hidden" name={name} value={wert} /> : null;
+        })}
+        <label className="col-start-1 row-start-1 grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted-foreground sm:min-w-48">
+          Thema, Fach oder Ort
+          <Input name="q" type="search" defaultValue={filter.q} key={filter.q ?? ""} maxLength={160} placeholder="z. B. Lesen" className="h-11 bg-background text-foreground" />
+        </label>
+        <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+          Format
+          <select name="format" defaultValue={filter.format ?? ""} key={filter.format ?? ""} className="h-11 min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground">
+            <option value="">Alle Formate</option>
+            {VERANSTALTUNGSFORMATE.map(({ value, label }) => <option value={value} key={value}>{label}</option>)}
+          </select>
+        </label>
+        {!bezirk ? (
+          <label className="grid max-w-full gap-1 text-xs font-medium text-muted-foreground sm:max-w-56">
+            Schulamtsbezirk
+            <select name="bezirk" defaultValue={filter.bezirk ?? ""} key={filter.bezirk ?? ""} className="h-11 w-full min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground">
+              <option value="">Alle Bezirke</option>
+              {bezirke.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
+            </select>
+          </label>
+        ) : null}
+        <Button type="submit" className="col-start-2 row-start-1 h-11 justify-self-end px-3 sm:px-4"><Search className="size-4" aria-hidden /> Suchen</Button>
+        {Object.values(filter).some(Boolean) ? (
+          <Link href={kalenderUrl(pfad, {}, auswahl.modus, auswahl.bezug)} className="col-span-2 py-2 text-sm text-primary hover:underline">Filter zurücksetzen</Link>
+        ) : null}
+      </form>
 
-        <div className="flex items-center gap-2">
-          <Button nativeButton={false}
-            variant="outline"
-            size="sm" className="min-h-11"
-            render={<Link href={baueUrl(`${basis}/kalender`, params, { monat: vorheriger })} aria-label="Vorheriger Monat">
-                <ChevronLeft className="size-4" aria-hidden />
-                Zurück
-              </Link>
-            }
-          />
-          <Button nativeButton={false}
-            variant="outline"
-            size="sm" className="min-h-11"
-            render={<Link href={baueUrl(`${basis}/kalender`, params, { monat: undefined })}>Heute</Link>}
-          />
-          <Button nativeButton={false}
-            variant="outline"
-            size="sm" className="min-h-11"
-            render={<Link href={baueUrl(`${basis}/kalender`, params, { monat: naechster })} aria-label="Nächster Monat">
-                Weiter
-                <ChevronRight className="size-4" aria-hidden />
-              </Link>
-            }
-          />
-        </div>
-      </div>
+      {startseite ? <ThemenZugriffe bezirk={bezirk} /> : null}
 
-      <OeffentlicheFilterLeiste
-        festerBezirk={bezirk?.name}
-        nurBezirk
+      <KalenderAnsicht
+        auswahl={auswahl}
+        pfad={pfad}
         params={params}
-        schlagworte={[]}
-        kompetenzbereiche={[]}
-        bezirke={bezirke}
+        nachTag={nachTag}
+        titel={`Fortbildungen · ${bezirk?.name ?? schulamt.region}`}
+        aktion={<Link href={listenUrl} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+          Alle Fortbildungen <ArrowRight className="size-4" aria-hidden />
+        </Link>}
+        kinder={sichtbar.length ? (
+          <div className="grid gap-2">
+            {sichtbar.map((fortbildung) => <FortbildungKarte key={fortbildung.id} fortbildung={fortbildung} maxTn={fortbildung.maxTn} basisPfad={basis} rueckkehr={zurueck} />)}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">{auswahl.tag ? "Für diesen Tag ist keine passende Fortbildung ausgeschrieben." : "Für diesen Zeitraum ist keine passende Fortbildung ausgeschrieben."}</p>
+            {naechster && naechsterZeitraum ? (
+              <div>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3">
+                  <h3 className="font-semibold">Nächster Termin</h3>
+                  <Link href={naechsterZeitraum} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
+                    Im Kalender zeigen <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </div>
+                <FortbildungKarte fortbildung={naechster} maxTn={naechster.maxTn} basisPfad={basis} rueckkehr={zurueck} />
+              </div>
+            ) : null}
+          </div>
+        )}
       />
-
-      <Monatskalender
-        basisPfad={basis}
-        jahr={jahr}
-        monatsIndex={monatsIndex}
-        fortbildungen={fortbildungen}
-      />
-
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-regional" aria-hidden />
-          RLFB (regional)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-schilf" aria-hidden />
-          SchiLf
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-alp" aria-hidden />
-          ALP Dillingen
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-ferien" aria-hidden />
-          Bayerische Schulferien
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-feiertag" aria-hidden />
-          Feiertag
-        </span>
-        <span>
-          Ferientermine gepflegt bis{" "}
-          {FERIEN_GEPFLEGT_BIS.split("-").reverse().join(".")}
-        </span>
-      </div>
+      {startseite && bezirk ? <Bezirkskontakt bezirk={bezirk} /> : null}
     </div>
   );
-}
-
-/** "2026-09" aus der URL, sonst der laufende Monat. */
-function leseMonat(wert: string | undefined): { jahr: number; monatsIndex: number } {
-  const treffer = /^(\d{4})-(\d{2})$/.exec(wert ?? "");
-  if (treffer) {
-    const jahr = Number(treffer[1]);
-    const monat = Number(treffer[2]);
-    if (jahr >= 2000 && jahr <= 2100 && monat >= 1 && monat <= 12) {
-      return { jahr, monatsIndex: monat - 1 };
-    }
-  }
-
-  const [jahr, monat] = berlinIsoDatum(new Date()).split("-").map(Number);
-  return { jahr: jahr!, monatsIndex: monat! - 1 };
-}
-
-function monatsSchluessel(jahr: number, monatsIndex: number): string {
-  const datum = new Date(Date.UTC(jahr, monatsIndex, 1));
-  return `${datum.getUTCFullYear()}-${String(datum.getUTCMonth() + 1).padStart(2, "0")}`;
 }

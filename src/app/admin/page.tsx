@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  BarChart3,
   CalendarDays,
   CalendarPlus,
   ClipboardCheck,
@@ -20,6 +21,7 @@ import { WeitereEinreichungen } from "@/components/admin/FortbildungsNavigation"
 import { parseSchuljahr, schuljahrWhere } from "@/lib/schuljahr";
 import { formatDatum } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Arbeitsübersicht" };
 export const dynamic = "force-dynamic";
@@ -83,6 +85,8 @@ export default async function AdminDashboard({
   const fibsUrl = baueUrl("/admin/fortbildungen", params, { ansicht: "fibs", bereich: undefined, status: undefined, fibs: undefined });
   const nachbereitungUrl = adminBereichUrl("/admin/nachbereitung", params);
   const katalogUrl = adminBereichUrl("/admin/katalog", params);
+  // Die Statistik zählt nach Kalenderjahr; nur der Bezirk reist mit.
+  const statistikUrl = adminBereichUrl("/admin/statistik", { bezirk: params.bezirk });
 
   return (
     <div className="space-y-7">
@@ -103,7 +107,15 @@ export default async function AdminDashboard({
       </section>
       <WeitereEinreichungen anzahl={einreichungen.weitere} rolle={user.role} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={cn("grid gap-4", istAdmin ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+        {istAdmin ? (
+          <section className="rounded-xl border bg-card p-5">
+            <p className="etikett text-primary">Schulamtsstatistik</p>
+            <h2 className="mt-1 font-semibold">Jahresmeldung an die Regierung</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Bögen je Kalenderjahr prüfen, Zahlen nachtragen und als Excel ausgeben.</p>
+            <Button className="mt-4" nativeButton={false} variant="outline" render={<Link href={statistikUrl}><BarChart3 className="size-4" aria-hidden />Statistik öffnen</Link>} />
+          </section>
+        ) : null}
         <section className="rounded-xl border bg-card p-5">
           <p className="etikett text-primary">Jahreskatalog</p>
           <h2 className="mt-1 font-semibold">Katalog vorbereiten</h2>

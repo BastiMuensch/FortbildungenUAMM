@@ -15,10 +15,12 @@ const prefix = `ssr-schulamt-${Date.now().toString(36)}`;
 const titelA = `${prefix} Angebot A`;
 const titelB = `${prefix} Angebot B`;
 const titelEntwurf = `${prefix} Entwurf`;
+const titelSchilf = `${prefix} SchiLf`;
 const kuerzelA = `sa${Date.now().toString(36)}a`;
 const kuerzelB = `sa${Date.now().toString(36)}b`;
 const slugA = `${prefix}-angebot-a`;
 const slugB = `${prefix}-angebot-b`;
+const slugSchilf = `${prefix}-schilf`;
 const tagInZukunft = (tage) => {
   const datum = new Date(Date.now() + tage * 24 * 60 * 60 * 1000);
   datum.setUTCHours(9, 0, 0, 0);
@@ -53,15 +55,8 @@ function enthaeltNicht(text, wert, nachricht = `${wert} darf nicht sichtbar sein
   assert.equal(text.includes(wert), false, nachricht);
 }
 
-function kennzahl(html, beschriftung) {
-  const $ = cheerio.load(html);
-  const zeile = $("dl dd").filter((_, element) => $(element).text().includes(beschriftung)).first();
-  assert.ok(zeile.length, `Die Kennzahl „${beschriftung}“ fehlt.`);
-  return zeile.find(".zahl").first().text();
-}
-
 async function aufraeumen() {
-  await prisma.fortbildung.deleteMany({ where: { slug: { in: [slugA, slugB, `${prefix}-entwurf`] } } });
+  await prisma.fortbildung.deleteMany({ where: { slug: { in: [slugA, slugB, slugSchilf, `${prefix}-entwurf`] } } });
   await prisma.veranstaltungsort.deleteMany({ where: { name: `${prefix} Online` } });
   await prisma.bezirk.deleteMany({ where: { kuerzel: { in: [kuerzelA, kuerzelB] } } });
 }
@@ -97,7 +92,7 @@ async function aufraeumen() {
     assert.equal(ergebnis.antwort.status, 200, "Schulamts-Startseite A muss erreichbar sein.");
     let text = sichtbarerText(ergebnis.html);
     enthaelt(text, titelA);
-    assert.equal(kennzahl(ergebnis.html, "kommende Termine"), "1", "Die Kennzahl darf nur den veröffentlichten Termin von A zählen.");
+    assert.equal(cheerio.load(ergebnis.html)('nav[aria-label="Kalenderansicht"] [aria-current="page"]').text(), "Woche");
     enthaeltNicht(text, titelB);
     enthaeltNicht(text, titelEntwurf);
 
@@ -119,7 +114,7 @@ async function aufraeumen() {
     const $standard = cheerio.load(ergebnis.html);
     const standardLinks = $standard("a[href]").map((_, element) => $standard(element).attr("href")).get();
     assert.ok(standardLinks.includes("/fortbildungen"), "Die Standardstartseite muss zur globalen Liste verlinken.");
-    assert.ok(standardLinks.includes("/kalender"), "Die Standardstartseite muss zum globalen Kalender verlinken.");
+    assert.ok(standardLinks.some((href) => href.startsWith("/?ansicht=monat&")), "Die Standardstartseite muss zur globalen Monatsansicht verlinken.");
     assert.ok(standardLinks.includes("/api/ics"), "Die Standardstartseite muss den globalen ICS-Feed verlinken.");
 
     ergebnis = await anfrage("/fortbildungen");
@@ -141,10 +136,26 @@ async function aufraeumen() {
     enthaelt(text, titelA);
     enthaeltNicht(text, titelB);
     const $ = cheerio.load(ergebnis.html);
-    const monatsLinks = $("a[href]").map((_, element) => $(element).attr("href")).get()
-      .filter((href) => href?.includes("/kalender?monat="));
-    assert.ok(monatsLinks.includes(`/${kuerzelA}/kalender?monat=${nachbarMonat(beginnA, -1)}`), "Der Link zum vorherigen Monat muss im Schulamtsbereich bleiben.");
-    assert.ok(monatsLinks.includes(`/${kuerzelA}/kalender?monat=${nachbarMonat(beginnA, 1)}`), "Der Link zum nächsten Monat muss im Schulamtsbereich bleiben.");
+    for (const [label, richtung] of [["Vorheriger Monat", -1], ["Nächster Monat", 1]]) {
+      const link = new URL($(`[aria-label="${label}"]`).attr("href"), basisUrl);
+      assert.equal(link.pathname, `/${kuerzelA}/kalender`);
+      assert.equal(link.searchParams.get("ansicht"), "monat");
+      assert.equal(link.searchParams.get("datum"), `${nachbarMonat(beginnA, richtung)}-01`);
+    }
+
+    const tagA = monat(beginnA) + "-" + String(beginnA.getUTCDate()).padStart(2, "0");
+    const wochenUrl = `/${kuerzelA}?ansicht=woche&datum=${tagA}&tag=${tagA}&q=${prefix}`;
+    ergebnis = await anfrage(wochenUrl);
+    const $woche = cheerio.load(ergebnis.html);
+    const monatLink = new URL($woche('nav[aria-label="Kalenderansicht"] a').filter((_, el) => $woche(el).text() === "Monat").attr("href"), basisUrl);
+    assert.equal(monatLink.searchParams.get("tag"), tagA, "Der gewählte Tag muss beim Ansichtswechsel erhalten bleiben.");
+    assert.equal(monatLink.searchParams.get("q"), prefix, "Die Suche muss beim Ansichtswechsel erhalten bleiben.");
+    const kursLink = $woche(`a[href^="/${kuerzelA}/fortbildungen/${slugA}?"]`).attr("href");
+    ergebnis = await anfrage(kursLink);
+    assert.equal(ergebnis.antwort.status, 200);
+    const $kurs = cheerio.load(ergebnis.html);
+    const ruecklink = $kurs("article a").filter((_, el) => $kurs(el).text().trim() === "Zum Kalender").attr("href");
+    assert.equal(ruecklink, wochenUrl);
 
     ergebnis = await anfrage(`/${kuerzelA}/fortbildungen/${slugB}`);
     assert.equal(ergebnis.antwort.status, 404, "Ein fremder Fortbildungs-Slug darf im Schulamtsbereich nicht erreichbar sein.");
@@ -160,6 +171,33 @@ async function aufraeumen() {
     ergebnis = await anfrage(`/api/ics?schulamt=${kuerzelA}&slug=${slugB}`);
     assert.equal(ergebnis.antwort.status, 200, "Der gefilterte Schulamts-ICS-Feed muss erreichbar sein.");
     enthaeltNicht(ergebnis.html, titelB, "Ein fremder Slug darf den Schulamts-ICS-Filter nicht umgehen.");
+
+    const schilf = await prisma.fortbildung.create({ data: {
+      slug: slugSchilf, titel: titelSchilf, beschreibungHtml: "<p>Schulinterne Fortbildung</p>", beschreibungText: "Schulinterne Fortbildung",
+      organisationsform: "SCHILF", maxTn: 20, format: "ESESSION", beginn: beginnA, ende: new Date(beginnA.getTime() + 2 * 60 * 60 * 1000),
+      veranstaltungsortId: ort.id, schularten: ["GRUNDSCHULE"], status: "VEROEFFENTLICHT", bezirkId: bezirkA.id,
+    } });
+    const schilfDetail = `/${kuerzelA}/fortbildungen/${slugSchilf}`;
+    const schilfKalender = `/${kuerzelA}/kalender?monat=${kalenderMonat}`;
+    const schilfFeed = `/api/ics?schulamt=${kuerzelA}`;
+    const schilfIcs = `${schilfFeed}&slug=${slugSchilf}`;
+    for (const pfad of [schilfKalender, "/fortbildungen", schilfFeed, schilfIcs]) {
+      enthaeltNicht((await anfrage(pfad)).html, titelSchilf);
+    }
+    assert.equal((await anfrage(schilfDetail)).antwort.status, 404);
+    assert.equal((await anfrage(`/fortbildungen/${slugSchilf}`)).antwort.status, 404);
+
+    await prisma.fortbildung.update({ where: { id: schilf.id }, data: { schilfOeffentlich: true } });
+    for (const pfad of [schilfKalender, "/fortbildungen", schilfFeed, schilfIcs]) {
+      enthaelt((await anfrage(pfad)).html, titelSchilf);
+    }
+    assert.equal((await anfrage(schilfDetail)).antwort.status, 200);
+
+    await prisma.fortbildung.update({ where: { id: schilf.id }, data: { schilfOeffentlich: false, status: "ABGESAGT" } });
+    enthaeltNicht((await anfrage(schilfFeed)).html, titelSchilf);
+    assert.equal((await anfrage(schilfDetail)).antwort.status, 404);
+    await prisma.fortbildung.update({ where: { id: schilf.id }, data: { schilfOeffentlich: true, status: "ARCHIVIERT" } });
+    enthaeltNicht((await anfrage(schilfFeed)).html, titelSchilf);
 
     await prisma.bezirk.update({ where: { id: bezirkB.id }, data: { aktiv: false } });
     ergebnis = await anfrage(`/${kuerzelB}`);

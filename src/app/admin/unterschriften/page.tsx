@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { BEZIRKS_ROLLEN } from "@/constants/fortbildung";
 import { prisma } from "@/lib/prisma";
 import { formatDatumZeit } from "@/lib/datetime";
 import { UnterschriftsFormular } from "@/components/admin/UnterschriftsFormular";
@@ -8,11 +9,11 @@ export const metadata = { title: "Unterschriften" };
 export const dynamic = "force-dynamic";
 
 export default async function UnterschriftenSeite() {
-  const person = await requireRole("RVS", "ADMIN");
+  const person = await requireRole("RVS", "ADMIN", "SCHULAMT");
   const bdbs = await prisma.user.findMany({
-    where: { role: "ADMIN", ...(person.role === "RVS" ? {} : { id: person.id }) },
+    where: { role: { in: [...BEZIRKS_ROLLEN] }, ...(person.role === "RVS" ? {} : { id: person.id }) },
     select: {
-      id: true, name: true, isActive: true,
+      id: true, name: true, isActive: true, role: true,
       bezirke: { select: { name: true }, orderBy: { name: "asc" } },
       bdbUnterschrift: { select: { bildPng: true, aktualisiertAm: true } },
     },
@@ -25,7 +26,7 @@ export default async function UnterschriftenSeite() {
         <h1 className="mt-3 text-2xl font-semibold tracking-tight">Unterschriften</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Hinterlegte BdB-Unterschriften erscheinen auf den Teilnahmebescheinigungen freigegebener und archivierter SchiLf
-          in den zugeordneten Schulamtsbezirken. Berechtigte Referierende können diese PDFs ebenfalls herunterladen.
+          in den zugeordneten Schulamtsbezirken. Hat ein Bezirk keinen aktiven BdB, unterschreibt das Schulamt. Berechtigte Referierende können diese PDFs ebenfalls herunterladen.
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
           Laden Sie eine eng zugeschnittene Unterschrift als PNG oder JPEG hoch, möglichst mit transparentem oder weißem Hintergrund.
@@ -36,7 +37,7 @@ export default async function UnterschriftenSeite() {
         <UnterschriftsFormular
           key={bdb.id}
           userId={bdb.id}
-          name={bdb.name ?? "BdB ohne Namen"}
+          name={bdb.name ?? (bdb.role === "SCHULAMT" ? "Schulamt ohne Namen" : "BdB ohne Namen")}
           bezirke={bdb.bezirke.map((bezirk) => bezirk.name).join(", ")}
           aktiv={bdb.isActive}
           bild={bdb.bdbUnterschrift ? `data:image/png;base64,${Buffer.from(bdb.bdbUnterschrift.bildPng).toString("base64")}` : null}

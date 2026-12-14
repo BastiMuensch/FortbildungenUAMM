@@ -14,8 +14,10 @@ type MitPlaetzen = FortbildungKachel & { maxTn?: number };
 export function MonatsGruppen({
   fortbildungen,
   basisPfad = "",
+  rueckkehr,
 }: {
   basisPfad?: string;
+  rueckkehr?: string;
   fortbildungen: MitPlaetzen[];
 }) {
   const gruppen = new Map<string, MitPlaetzen[]>();
@@ -41,9 +43,9 @@ export function MonatsGruppen({
             </span>
           </h2>
 
-          <div className="grid">
+          <div className="grid gap-2">
             {termine.map((f) => (
-              <FortbildungKarte basisPfad={basisPfad} key={f.id} fortbildung={f} maxTn={f.maxTn} />
+              <FortbildungKarte basisPfad={basisPfad} key={f.id} fortbildung={f} maxTn={f.maxTn} rueckkehr={rueckkehr} />
             ))}
           </div>
         </section>

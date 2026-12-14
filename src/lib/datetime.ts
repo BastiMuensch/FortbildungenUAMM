@@ -257,6 +257,24 @@ export function kalenderTage(monat: Date): Date[] {
   );
 }
 
+/** Gültiger Kalendertag aus einer URL, unabhängig von der Server-Zeitzone. */
+export function leseKalendertag(wert?: string): Date | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(wert ?? "")) return undefined;
+  const datum = new Date(`${wert}T12:00:00Z`);
+  return Number.isFinite(datum.getTime()) && berlinIsoDatum(datum) === wert ? datum : undefined;
+}
+
+/** Verschiebt einen Berliner Kalendertag und gibt einen Mittagsanker zurück. */
+export function verschiebeKalendertag(datum: Date, tage: number): Date {
+  const anker = new Date(`${berlinIsoDatum(datum)}T12:00:00Z`);
+  anker.setUTCDate(anker.getUTCDate() + tage);
+  return anker;
+}
+
+export function formatDatumsSpanne(von: Date, bis: Date): string {
+  return ausgeschriebenFormat.formatRange(von, bis);
+}
+
 /** ISO-8601-Kalenderwoche nach Berliner Kalendertag. */
 export function isoKalenderwoche(date: Date): number {
   const donnerstag = new Date(`${berlinIsoDatum(date)}T12:00:00Z`);

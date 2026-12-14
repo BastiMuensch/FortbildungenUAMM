@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; font: 14px/1.45 system-ui, sans-serif; }
+body { box-sizing: border-box; margin: 0; padding: 16px; width: 400px; }
+h1 { margin: 0 0 12px; font-size: 18px; }
+form { display: grid; gap: 8px; }
+textarea { box-sizing: border-box; width: 100%; resize: vertical; }
+summary { cursor: pointer; }
+.angaben { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.angaben label { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.angaben input, .angaben select { box-sizing: border-box; width: 100%; }
+.zielgruppen { display: grid; gap: 4px; margin-top: 8px; }
+.zielgruppen select { width: 100%; }
+button { padding: 6px 10px; justify-self: start; }
+#meldung { margin-top: 12px; }
+#meldung p { margin: 0 0 6px; }

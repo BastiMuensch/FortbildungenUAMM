@@ -6,7 +6,7 @@ export async function generateMetadata({ params }: Props) {
   const bezirk = await ladeOeffentlichenBezirk((await params).schulamt);
   return fortbildungsMetadaten({ params, bezirk });
 }
-export default async function SchulamtsSeite({ params }: Props) {
+export default async function SchulamtsSeite({ params, searchParams }: Props) {
   const bezirk = await ladeOeffentlichenBezirk((await params).schulamt);
-  return <FortbildungsDetailInhalt bezirk={bezirk} params={params} />;
+  return <FortbildungsDetailInhalt bezirk={bezirk} params={params} searchParams={searchParams} />;
 }

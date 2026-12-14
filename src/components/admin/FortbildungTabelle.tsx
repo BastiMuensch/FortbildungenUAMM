@@ -15,6 +15,7 @@ import { formatDatumZeit, formatZeit } from "@/lib/datetime";
 import {
   ebeneKlassen,
   formatLabel,
+  istInterneSchilf,
   organisationsformKurz,
 } from "@/constants/fortbildung";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ interface Zeile extends ZeitAenderung {
   titel: string;
   kurztitel: string | null;
   organisationsform: string;
+  schilfOeffentlich: boolean;
   format: string;
   beginn: Date;
   ende: Date;
@@ -81,7 +83,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
                 {f.quelle === "FIBS_IMPORT" ? (
                   <Badge variant="outline">aus FIBS</Badge>
                 ) : null}
-                <StatusKennzeichen status={f.status} zurUeberarbeitung={Boolean(f.freigabeNotiz)} />
+                <StatusKennzeichen status={f.status} intern={istInterneSchilf(f)} zurUeberarbeitung={Boolean(f.freigabeNotiz)} />
                 {zeigeZeitAenderungen ? <ZeitAenderungsHinweis fortbildung={f} kompakt /> : null}
                 <FibsKennzeichen
                   inFibs={f.inFibs}
@@ -214,7 +216,7 @@ export function FortbildungTabelle({ fortbildungen, zeigeZeitAenderungen = false
 
               <TableCell className="whitespace-normal py-5">
                 <div className="flex min-w-0 flex-col items-start gap-1.5">
-                  <StatusKennzeichen status={f.status} zurUeberarbeitung={Boolean(f.freigabeNotiz)} />
+                  <StatusKennzeichen status={f.status} intern={istInterneSchilf(f)} zurUeberarbeitung={Boolean(f.freigabeNotiz)} />
                   {zeigeZeitAenderungen ? <ZeitAenderungsHinweis fortbildung={f} kompakt /> : null}
                   <FibsKennzeichen
                     inFibs={f.inFibs}

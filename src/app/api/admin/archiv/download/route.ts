@@ -1,3 +1,4 @@
+import { istVerwaltungsRolle } from "@/constants/fortbildung";
 import JSZip from "jszip";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 /** Download ist absichtlich der einzige Route Handler: er liefert reine Paketbytes. */
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
-  if (!user || !["RVS", "ADMIN"].includes(user.role)) {
+  if (!user || !istVerwaltungsRolle(user.role)) {
     return NextResponse.json({ error: "Nicht berechtigt." }, { status: 401 });
   }
   const bezirkId = request.nextUrl.searchParams.get("bezirkId") ?? "";

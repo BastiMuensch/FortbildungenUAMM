@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { istInterneSchilf } from "@/constants/fortbildung";
 import { prisma } from "@/lib/prisma";
 import { AuthError, fortbildungScope, requireRole } from "@/lib/auth";
 import { auditLog } from "@/lib/audit";
@@ -19,20 +20,19 @@ import type { FormularState } from "@/lib/validation/fortbildung";
  */
 
 function alleFrischMachen() {
-  revalidatePath("/admin", "layout");
-  revalidatePath("/admin/freigaben");
-  revalidatePath("/fortbildungen");
-  revalidatePath("/kalender");
+  revalidatePath("/", "layout");
 }
 
 export async function freigeben(id: string): Promise<void> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   const fortbildung = await prisma.fortbildung.findUnique({
     where: { id, AND: [fortbildungScope(user)] },
     select: {
       titel: true,
       status: true,
+      organisationsform: true,
+      schilfOeffentlich: true,
       updatedAt: true,
       niveaustufe: true,
       kompetenzen: { select: { kompetenzCode: true } },
@@ -83,7 +83,7 @@ export async function freigeben(id: string): Promise<void> {
     return;
   }
 
-  const veroeffentlicht = await prisma.fortbildung.updateMany({
+  const freigegeben = await prisma.fortbildung.updateMany({
     where: gepruefterStand,
     data: {
       status: "VEROEFFENTLICHT",
@@ -93,7 +93,7 @@ export async function freigeben(id: string): Promise<void> {
     },
   });
 
-  if (veroeffentlicht.count === 0) {
+  if (freigegeben.count === 0) {
     alleFrischMachen();
     return;
   }
@@ -103,7 +103,7 @@ export async function freigeben(id: string): Promise<void> {
     aktion: "UPDATE",
     entitaet: "Fortbildung",
     entitaetId: id,
-    details: { freigegeben: true, titel: fortbildung.titel },
+    details: { freigegeben: true, intern: istInterneSchilf(fortbildung), titel: fortbildung.titel },
   });
 
   alleFrischMachen();
@@ -122,7 +122,7 @@ export async function zurueckweisen(
 ): Promise<FormularState> {
   let user;
   try {
-    user = await requireRole("RVS", "ADMIN");
+    user = await requireRole("RVS", "ADMIN", "SCHULAMT");
   } catch (error) {
     if (error instanceof AuthError) return { fehler: { _: error.message } };
     throw error;
@@ -165,7 +165,7 @@ export async function zurueckweisen(
  * Eine Nummer kann vorgemerkt sein, lange bevor der Eintrag in FIBS steht.
  */
 export async function fibsStatusSetzen(id: string, inFibs: boolean): Promise<void> {
-  const user = await requireRole("RVS", "ADMIN");
+  const user = await requireRole("RVS", "ADMIN", "SCHULAMT");
 
   const aktualisiert = await prisma.fortbildung.updateMany({
     where: {

@@ -50,6 +50,11 @@ export default async function DatensicherungsSeite() {
   const vorherige = stand.pakete.filter((paket) => paket.tag !== stand.heute);
   const offene = vorherige.filter((paket) => paket.status === "BEREIT" && !paket.abgelegtAm && !paket.geloeschtAm && !paket.abgelaufen);
   const verlauf = vorherige.filter((paket) => !offene.includes(paket));
+  const downloadHinweis = !stand.konfiguriert
+    ? "Nach der Einrichtung steht hier das verschlüsselte Vollbackup zum Download bereit."
+    : stand.automatikAktiv
+      ? "Die heutige Sicherung wird ab 06:00 Uhr automatisch vorbereitet."
+      : "Die heutige Sicherung bei Bedarf erstellen und herunterladen.";
   return <div className="max-w-4xl space-y-7">
     <header>
       <p className="etikett text-primary">Regierung von Schwaben</p>
@@ -61,7 +66,7 @@ export default async function DatensicherungsSeite() {
     <section aria-labelledby="ablauf-titel">
       <h2 id="ablauf-titel" className="text-lg font-semibold">In drei Schritten erledigt</h2>
       <ol className="mt-3 grid gap-3 sm:grid-cols-3">
-        {[ ["Herunterladen", stand.automatikAktiv ? "Die heutige Sicherung wird ab 06:00 Uhr automatisch vorbereitet." : "Die heutige Sicherung bei Bedarf erstellen und herunterladen."], ["Auf dem Netzlaufwerk speichern", "Über den VPN-Laptop ablegen und die Prüfsumme der Kopie prüfen."], ["Ablage bestätigen", "Danach ist der Tageshinweis für alle Regierungskonten erledigt."] ].map(([titel, text], i) => <li key={titel} className="flex items-start gap-3 rounded-xl border bg-card p-4 sm:block"><span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{i + 1}</span><div className="min-w-0"><h3 className="text-sm font-semibold sm:mt-3">{titel}</h3><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p></div></li>)}
+        {[ ["Herunterladen", downloadHinweis], ["Auf dem Netzlaufwerk speichern", "Über den VPN-Laptop ablegen und die Prüfsumme der Kopie prüfen."], ["Ablage bestätigen", "Danach ist der Tageshinweis für alle Regierungskonten erledigt."] ].map(([titel, text], i) => <li key={titel} className="flex items-start gap-3 rounded-xl border bg-card p-4 sm:block"><span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{i + 1}</span><div className="min-w-0"><h3 className="text-sm font-semibold sm:mt-3">{titel}</h3><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p></div></li>)}
       </ol>
     </section>
     <section aria-labelledby="heute-titel" className="space-y-3">

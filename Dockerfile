@@ -1,5 +1,8 @@
 # Mehrstufiger Build: Die Laufzeit enthält weder Quellcode noch Build-Werkzeuge.
-FROM node:22-alpine AS nodebasis
+# Alpine-Version fest: Ab Alpine 3.25 gibt es postgresql16-client nicht mehr,
+# die Datensicherung braucht aber pg_dump/pg_restore passend zu PostgreSQL 16.
+# Beim Umstieg auf PostgreSQL 17 zusammen mit dem Client-Paket anheben.
+FROM node:22-alpine3.24 AS nodebasis
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 FROM nodebasis AS deps

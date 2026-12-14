@@ -53,12 +53,12 @@ export const FortbildungSchema = z
 
     beschreibungHtml: z
       .string()
-      .max(50_000, "Die Beschreibung ist zu lang.")
-      .refine((html) => !istLeer(html), "Bitte eine Lehrgangsbeschreibung eingeben."),
+      .max(50_000, "Die Beschreibung ist zu lang."),
 
     organisationsform: z.enum(ORGANISATIONSFORM_VALUES, {
       message: "Bitte eine Organisationsform wählen.",
     }),
+    schilfOeffentlich: z.boolean().optional(),
 
     maxTn: z.coerce
       .number({ message: "Bitte eine Zahl für die maximale Teilnehmerzahl angeben." })
@@ -134,6 +134,10 @@ export const FortbildungSchema = z
       ),
 
     status: z.enum(STATUS_VALUES, { error: "Bitte einen gültigen Status wählen." }),
+  })
+  .refine((daten) => daten.status === "ENTWURF" || !istLeer(daten.beschreibungHtml), {
+    message: "Bitte eine Lehrgangsbeschreibung eingeben.",
+    path: ["beschreibungHtml"],
   })
   .refine((daten) => daten.ende > daten.beginn, {
     message: "Das Ende muss nach dem Beginn liegen.",
@@ -235,6 +239,27 @@ export interface FormularState {
   erfolg?: boolean;
   meldung?: string;
   fehler?: Record<string, string>;
+  gepruefterTermin?: TerminEingaben;
+}
+
+type TerminEingaben = { beginn: string; ende: string };
+
+/** Datumsfehler gelten für die Eingaben, die bei der Prüfung vorlagen. */
+export function aktuelleTerminfehler(
+  stand: FormularState,
+  termin: TerminEingaben,
+): Record<string, string> {
+  const { fehler = {}, gepruefterTermin } = stand;
+  if (!gepruefterTermin) return fehler;
+
+  const beginnGeaendert = gepruefterTermin.beginn !== termin.beginn;
+  if (!beginnGeaendert && gepruefterTermin.ende === termin.ende) return fehler;
+
+  const aktuell = { ...fehler };
+  if (beginnGeaendert) delete aktuell.beginn;
+  // Die Reihenfolge und die Dauer hängen von beiden Eingaben ab.
+  delete aktuell.ende;
+  return aktuell;
 }
 
 /** Wandelt zod-Fehler in die flache Feld → Meldung-Struktur. */
@@ -260,6 +285,7 @@ export function formDataZuEingabe(formData: FormData) {
     kurztitel: text("kurztitel"),
     beschreibungHtml: text("beschreibungHtml"),
     organisationsform: text("organisationsform"),
+    schilfOeffentlich: formData.has("schilfOeffentlich") ? text("schilfOeffentlich") === "true" : undefined,
     maxTn: text("maxTn"),
     format: text("format"),
     beginn: text("beginn"),

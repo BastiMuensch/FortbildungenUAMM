@@ -33,10 +33,8 @@ export function OeffentlicheFilterLeiste({
   schlagworte,
   kompetenzbereiche,
   bezirke,
-  nurBezirk = false,
   festerBezirk,
 }: {
-  nurBezirk?: boolean;
   festerBezirk?: string;
   params: SuchParameter;
   schlagworte: string[];
@@ -60,33 +58,20 @@ export function OeffentlicheFilterLeiste({
 
   const aktiv = FILTERNAMEN.some((name) => wert(name));
 
-  if (nurBezirk && festerBezirk) return <p className="text-sm text-muted-foreground">Schulamtsbezirk {festerBezirk}</p>;
-  if (nurBezirk) return <Liste label="Bezirk" wert={wert("bezirk")}
-    optionen={bezirke.map((b) => ({ value: b.id, label: b.name }))}
-    onChange={(v) => setzen({ bezirk: v })} />;
-
   return (
-    <div className={`space-y-4 border bg-card p-4 ${laeuft ? "opacity-60" : ""}`}>
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          defaultValue={wert("q")}
-          placeholder="Wonach suchen Sie? Titel, Thema, Fach oder Ort"
-          aria-label="Volltextsuche"
-          className="h-11 w-full border-input pl-9 text-base"
-          onKeyDown={(e) => {
-            if (e.key === "Enter") setzen({ q: e.currentTarget.value || undefined });
-          }}
-          onBlur={(e) => {
-            if (e.currentTarget.value !== wert("q")) {
-              setzen({ q: e.currentTarget.value || undefined });
-            }
-          }}
-        />
-      </div>
+    <div aria-busy={laeuft} className={`space-y-4 rounded-xl border bg-card p-4 ${laeuft ? "opacity-60" : ""}`}>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+        event.preventDefault();
+        const suche = new FormData(event.currentTarget).get("q")?.toString().trim();
+        setzen({ q: suche || undefined });
+      }}>
+        <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted-foreground">
+          Thema, Fach oder Ort
+          <Input name="q" type="search" defaultValue={wert("q")} key={wert("q")} maxLength={160}
+            placeholder="z. B. Leseförderung" className="h-11 bg-background text-base text-foreground" />
+        </label>
+        <Button type="submit" className="h-11"><Search className="size-4" aria-hidden /> Suchen</Button>
+      </form>
 
       <details className="group" open={aktiv}>
         <summary className="etikett flex cursor-pointer list-none items-center gap-2 text-muted-foreground transition-colors hover:text-foreground">

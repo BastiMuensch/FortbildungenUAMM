@@ -43,6 +43,7 @@ export interface FortbildungWerte {
   kurztitel: string | null;
   beschreibungHtml: string;
   organisationsform: string;
+  schilfOeffentlich: boolean;
   maxTn: number;
   format: string;
   beginn: Date;

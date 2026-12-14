@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Globe, MapPin } from "lucide-react";
 
-import { formatDatumLang, formatZeit } from "@/lib/datetime";
+import { berlinIsoDatum, formatDatumLang, formatZeit, formatZeitraum } from "@/lib/datetime";
 import { organisationsKennzeichnungen } from "@/lib/namensfreigabe";
 import {
   ebeneKlassen,
@@ -21,23 +21,27 @@ export function FortbildungKarte({
   fortbildung,
   maxTn,
   basisPfad = "",
+  rueckkehr,
 }: {
   basisPfad?: string;
   fortbildung: FortbildungKachel;
   maxTn?: number;
+  rueckkehr?: string;
 }) {
   const ebene = ebeneKlassen(fortbildung.organisationsform);
   const abgesagt = fortbildung.status === "ABGESAGT";
   const online = fortbildung.veranstaltungsort.istOnline;
   const kennzeichnungen = organisationsKennzeichnungen(fortbildung.bezirk.name);
+  const mehrtaegig = berlinIsoDatum(fortbildung.beginn) !== berlinIsoDatum(fortbildung.ende);
+  const pfad = `${basisPfad}/fortbildungen/${fortbildung.slug}`;
 
   return (
     <article className={cn("group relative", abgesagt && "opacity-60")}>
       <Link
-        href={`${basisPfad}/fortbildungen/${fortbildung.slug}`}
+        href={rueckkehr ? { pathname: pfad, query: { zurueck: rueckkehr } } : pfad}
         className={cn(
-          "zeile grid grid-cols-[4rem_minmax(0,1fr)] gap-x-4 gap-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm outline-none sm:grid-cols-[4rem_minmax(0,1fr)_auto] sm:p-5",
-          "hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring",
+          "zeile grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-xl border border-border bg-card p-3 outline-none sm:grid-cols-[4rem_minmax(0,1fr)_auto] sm:p-4",
+          "hover:border-primary/45 hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
         <DatumsBlock
@@ -84,7 +88,7 @@ export function FortbildungKarte({
           <p className="zahl mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span className="sr-only">{formatDatumLang(fortbildung.beginn)}, </span>
             <span>
-              {formatZeit(fortbildung.beginn)}–{formatZeit(fortbildung.ende)}
+              {mehrtaegig ? formatZeitraum(fortbildung.beginn, fortbildung.ende) : `${formatZeit(fortbildung.beginn)}–${formatZeit(fortbildung.ende)} Uhr`}
             </span>
             <span className="text-border" aria-hidden>·</span>
             <span>{fortbildung.veranstaltungsort.name}</span>

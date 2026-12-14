@@ -24,10 +24,12 @@ const STATUS_STIL: Record<
 
 export function StatusKennzeichen({
   status,
+  intern = false,
   zurUeberarbeitung = false,
   className,
 }: {
   status: string;
+  intern?: boolean;
   zurUeberarbeitung?: boolean;
   className?: string;
 }) {
@@ -44,6 +46,7 @@ export function StatusKennzeichen({
     >
       <Icon className="size-3 shrink-0" aria-hidden />
       {status === "ENTWURF" && zurUeberarbeitung ? "Entwurf · zur Überarbeitung" : statusLabel(status)}
+      {intern && (status === "VEROEFFENTLICHT" || status === "ABGESAGT") ? " · intern" : null}
     </span>
   );
 }

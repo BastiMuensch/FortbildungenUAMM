@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { ERFASSER, requireRole } from "@/lib/auth";
 import { organisationsformKurz } from "@/constants/fortbildung";
-import { berlinIsoDatum, formatDatum, formatZeit } from "@/lib/datetime";
+import { berlinIsoDatum, formatDatum, formatZeit, kalenderMonat } from "@/lib/datetime";
 import { operativeFortbildungWhere } from "@/lib/schuljahr";
 
 /**
@@ -66,12 +66,9 @@ export async function ladeTerminumfeld(eingabe: {
 
   // Der Kalender zeigt den Monat des Beginns, großzügig gerundet, damit auch
   // die angrenzenden Tage des Rasters gefüllt sind.
-  const monatsStart = new Date(
-    Date.UTC(beginn.getUTCFullYear(), beginn.getUTCMonth() - 1, 20),
-  );
-  const monatsEnde = new Date(
-    Date.UTC(beginn.getUTCFullYear(), beginn.getUTCMonth() + 1, 10),
-  );
+  const monatsAnker = kalenderMonat(beginn);
+  const monatsStart = new Date(Date.UTC(monatsAnker.getUTCFullYear(), monatsAnker.getUTCMonth() - 1, 20));
+  const monatsEnde = new Date(Date.UTC(monatsAnker.getUTCFullYear(), monatsAnker.getUTCMonth() + 1, 10));
 
   // Abgesagte und archivierte Termine belegen nichts.
   const relevant = {

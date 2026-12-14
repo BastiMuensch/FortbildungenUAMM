@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIBS-Vorbefüller</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <h1>FIBS-Vorbefüller</h1>
+  <form>
+    <label for="vorlage">Kopierte FIBS-Daten aus der Fortbildungsverwaltung</label>
+    <textarea id="vorlage" rows="4" required spellcheck="false"></textarea>
+    <details>
+      <summary>Angaben zum Lehrgang prüfen und ergänzen</summary>
+      <div class="angaben">
+        <label>Organisationseinheit <input name="organisationseinheit" type="text" placeholder="FIBS-Vorgabe"></label>
+        <label>Lehrgangsnr. <input name="lehrgangsnummer" type="text" placeholder="FIBS-Vorgabe"></label>
+        <label>Fremd-ID <input name="fremdId" type="text" placeholder="FIBS-Vorgabe"></label>
+        <label>URL der Ausschreibung <input name="url" type="url" placeholder="https://…"></label>
+        <label>Organisationsform in FIBS
+          <select name="fibsOrganisationsform"><option>Fortbildung</option><option>Dienstbesprechung</option></select>
+        </label>
+        <label>Sichtbar ab <input name="sichtbarAb" type="date"></label>
+        <label>Bewerbungsende <input name="bewerbungsende" type="date"></label>
+        <label>Bewerbung möglich
+          <select name="bewerbungMoeglich"><option value="">FIBS-Vorgabe</option><option value="ja">Ja</option><option value="nein">Nein</option></select>
+        </label>
+        <label>Automatische Zulassung
+          <select name="automatischeZulassung"><option value="">FIBS-Vorgabe</option><option value="ja">Ja</option><option value="nein">Nein</option></select>
+        </label>
+        <label>Bewerbungsbeschränkung
+          <select name="bewerbungsbeschraenkung"><option value="">FIBS-Vorgabe</option><option value="ja">Ja</option><option value="nein">Nein</option></select>
+        </label>
+        <label>Verpflichtende Begründung
+          <select name="verpflichtendeBegruendung"><option value="">FIBS-Vorgabe</option><option value="ja">Ja</option><option value="nein">Nein</option></select>
+        </label>
+      </div>
+    </details>
+    <details>
+      <summary>Zielgruppen für die Verschlagwortung</summary>
+      <div class="zielgruppen">
+        <label for="zielgruppenVorschlag">Zielgruppe zur Liste hinzufügen</label>
+        <select id="zielgruppenVorschlag"><option value="">Zielgruppe wählen</option></select>
+        <label for="zielgruppen">Gewünschte Zielgruppen, eine pro Zeile</label>
+        <textarea id="zielgruppen" rows="3"></textarea>
+      </div>
+    </details>
+    <label><input id="ersetzen" type="checkbox"> Vorhandene Werte in den erkannten Feldern ersetzen</label>
+    <button type="submit">Geöffneten Schritt vorbefüllen</button>
+  </form>
+  <div id="meldung" role="status"></div>
+</body>
+</html>

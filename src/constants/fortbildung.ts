@@ -151,7 +151,7 @@ export const STATUS = [
   },
   {
     value: "VEROEFFENTLICHT",
-    label: "Veröffentlicht",
+    label: "Freigegeben",
     beschreibung: "Für Lehrkräfte sichtbar, im Kalender und im ICS-Feed.",
   },
   {
@@ -168,11 +168,15 @@ export const STATUS = [
 
 export type FortbildungStatus = ValueOf<typeof STATUS>;
 
-/** Im öffentlichen Frontend sichtbare Status. */
+/** Status, die grundsätzlich für die öffentliche Anzeige infrage kommen. */
 export const STATUS_OEFFENTLICH: FortbildungStatus[] = [
   "VEROEFFENTLICHT",
   "ABGESAGT",
 ];
+
+export function istInterneSchilf(fortbildung: { organisationsform: string; schilfOeffentlich: boolean }): boolean {
+  return fortbildung.organisationsform === "SCHILF" && !fortbildung.schilfOeffentlich;
+}
 
 /**
  * Status, die Referentinnen und Referenten selbst setzen dürfen.

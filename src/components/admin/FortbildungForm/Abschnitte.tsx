@@ -9,6 +9,7 @@ import {
   STATUS,
   STATUS_FUER_REFERENTEN,
   VERANSTALTUNGSFORMATE,
+  istInterneSchilf,
 } from "@/constants/fortbildung";
 import { cn } from "@/lib/utils";
 
@@ -253,33 +254,60 @@ export function StatusUndFibsFelder({
   const auswahl = darfVeroeffentlichen
     ? STATUS
     : STATUS.filter((s) => STATUS_FUER_REFERENTEN.includes(s.value));
+  const intern = istInterneSchilf(zustand);
+  const statusHilfe = intern && (zustand.status === "VEROEFFENTLICHT" || zustand.status === "ABGESAGT")
+    ? "Die SchiLf ist nur im Verwaltungsbereich sichtbar."
+    : STATUS.find((s) => s.value === zustand.status)?.beschreibung;
 
   return (
     <section id="status-fibs" aria-labelledby="status-fibs-titel" tabIndex={-1} className="scroll-mt-24 rounded-xl border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-5 sm:px-6">
         <h2 id="status-fibs-titel" className="text-xl font-semibold tracking-tight sm:text-2xl">Status und FIBS</h2>
         {fortbildung && (
-          <span><span className="sr-only">Gespeicherter Status: </span><StatusKennzeichen status={fortbildung.status} /></span>
+          <span><span className="sr-only">Gespeicherter Status: </span><StatusKennzeichen status={fortbildung.status} intern={istInterneSchilf(fortbildung)} /></span>
         )}
       </div>
       <fieldset disabled={speichert} aria-labelledby="status-fibs-titel" className="grid min-w-0 items-start gap-5 p-4 pb-5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)] sm:gap-6 sm:p-6">
-        <Feld label="Fortbildungsstatus" feldId="fortbildung-status" fehler={fehler.status}>
-          <Select
-            value={zustand.status}
-            onValueChange={(wert) => zustand.setStatus(String(wert))}
-            items={auswahl.map((s) => ({ value: s.value, label: s.label }))}
-          >
-            <SelectTrigger id="fortbildung-status" className="w-full data-[size=default]:h-10" aria-describedby="fortbildung-status-hilfe" aria-invalid={Boolean(fehler.status)}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {auswahl.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <p id="fortbildung-status-hilfe" className="mt-2 text-sm text-muted-foreground">
-            {STATUS.find((s) => s.value === zustand.status)?.beschreibung}
-          </p>
-        </Feld>
+        <div className="space-y-4">
+          <Feld label="Fortbildungsstatus" feldId="fortbildung-status" fehler={fehler.status}>
+            <Select
+              value={zustand.status}
+              onValueChange={(wert) => zustand.setStatus(String(wert))}
+              items={auswahl.map((s) => ({ value: s.value, label: s.label }))}
+            >
+              <SelectTrigger id="fortbildung-status" className="w-full data-[size=default]:h-10" aria-describedby="fortbildung-status-hilfe" aria-invalid={Boolean(fehler.status)}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {auswahl.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p id="fortbildung-status-hilfe" className="mt-2 text-sm text-muted-foreground">
+              {statusHilfe}
+            </p>
+          </Feld>
+          {zustand.organisationsform === "SCHILF" && darfVeroeffentlichen ? (
+            <div className="space-y-1.5 border-t pt-4">
+              <label className="flex items-start gap-2.5 text-sm font-medium">
+                <Checkbox
+                  form={formularId}
+                  name="schilfOeffentlich"
+                  value="true"
+                  uncheckedValue="false"
+                  checked={zustand.schilfOeffentlich}
+                  onCheckedChange={zustand.setSchilfOeffentlich}
+                  disabled={speichert}
+                  aria-describedby="schilf-sichtbarkeit-hilfe"
+                  className="mt-0.5"
+                />
+                Im öffentlichen Kalender anzeigen
+              </label>
+              <p id="schilf-sichtbarkeit-hilfe" className="pl-6 text-sm text-muted-foreground">
+                Standardmäßig bleibt die SchiLf intern. Bei öffentlicher Freigabe erscheint sie auch in der Fortbildungsliste und im Kalenderfeed (ICS).
+              </p>
+            </div>
+          ) : null}
+        </div>
 
         <div className="min-w-0 space-y-4 sm:border-l sm:pl-6">
           <Feld label="FIBS-Link zur Anmeldung" feldId="fortbildung-fibsUrl" fehler={fehler.fibsUrl}>

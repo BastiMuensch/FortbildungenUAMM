@@ -22,9 +22,9 @@ let zwischenspeicher: GeladenesLogo | null | undefined;
 export async function ladeLogo(): Promise<GeladenesLogo | null> {
   if (zwischenspeicher !== undefined) return zwischenspeicher;
 
-  for (const datei of ["public/logo.png", "public/logo.jpg", "public/logo.jpeg", "public/marke/apple-touch-icon-v1.png"] as const) {
+  for (const datei of ["logo.png", "logo.jpg", "logo.jpeg", "marke/apple-touch-icon-v1.png"] as const) {
     try {
-      const pfad = path.join(process.cwd(), datei);
+      const pfad = path.join(process.cwd(), "public", datei);
       const inhalt = await readFile(pfad);
       const format = datei.endsWith(".png") ? "PNG" : "JPEG";
       const masse = format === "PNG" ? pngMasse(inhalt) : jpegMasse(inhalt);

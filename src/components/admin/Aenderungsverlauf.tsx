@@ -78,7 +78,7 @@ function beschreibe(eintrag: Protokolleintrag): string {
   }
   if (eintrag.aktion === "DELETE") return "Gelöscht";
 
-  if (details.freigegeben) return "Freigegeben und veröffentlicht";
+  if (details.freigegeben) return details.intern ? "Intern freigegeben" : "Freigegeben und veröffentlicht";
   if (details.zurueckgewiesen) return "Zur Überarbeitung zurückgewiesen";
   if (details.inFibs === true) return "Als in FIBS eingetragen markiert";
   if (details.inFibs === false) return "FIBS-Markierung zurückgenommen";

@@ -5,7 +5,8 @@ import { BookOpen, Check, ChevronDown, CircleDot } from "lucide-react";
 import { FibsSchalter, type FibsEintrag } from "../FibsSchalter";
 
 import { saveFortbildung } from "@/actions/fortbildung";
-import { fehlerTab, type FormularState } from "@/lib/validation/fortbildung";
+import { istInterneSchilf } from "@/constants/fortbildung";
+import { aktuelleTerminfehler, fehlerTab, type FormularState } from "@/lib/validation/fortbildung";
 import { FehlerUebersicht } from "./FehlerUebersicht";
 import { Speichern } from "./Speichern";
 
@@ -92,7 +93,7 @@ function Bearbeitungsformular({
   const feldwerte = JSON.stringify([
     zustand.bezirkId, zustand.titel, zustand.kurztitel, zustand.maxTn, zustand.fach,
     zustand.fibsLehrgangsnummer, zustand.fibsUrl, zustand.format, zustand.ortId,
-    zustand.organisationsform, zustand.status, zustand.niveaustufe, zustand.beschreibung,
+    zustand.organisationsform, zustand.schilfOeffentlich, zustand.status, zustand.niveaustufe, zustand.beschreibung,
     zustand.schularten, zustand.schlagworte, zustand.kompetenzen, zustand.referenten,
     zustand.beginn, zustand.ende,
   ]);
@@ -105,9 +106,8 @@ function Bearbeitungsformular({
   const pflichtSchlagworte = bezirke.find((b) => b.id === zustand.bezirkId)?.pflichtSchlagworte ?? [];
   const passendeReferenten = referenten.filter((r) => r.bezirkIds.includes(zustand.bezirkId));
 
-  // Eigenes useMemo, damit das leere Objekt nicht bei jedem Rendern neu
-  // entsteht und die abhängigen Memos ständig neu rechnen lässt.
-  const fehler = useMemo(() => state.fehler ?? {}, [state.fehler]);
+  const { beginn, ende } = zustand;
+  const fehler = useMemo(() => aktuelleTerminfehler(state, { beginn, ende }), [state, beginn, ende]);
 
   /** Reiter, in denen mindestens ein Fehler steckt. */
   const fehlerhafteTabs = useMemo(() => {
@@ -158,7 +158,7 @@ function Bearbeitungsformular({
               </p>
             )}
           </div>
-          <Speichern formularId={formularId} ausstehend={ausstehend} bisher={fortbildung.status} status={zustand.status} />
+          <Speichern formularId={formularId} ausstehend={ausstehend} bisher={fortbildung.status} status={zustand.status} intern={istInterneSchilf(zustand)} />
         </div>
       </StatusUndFibsFelder>
 

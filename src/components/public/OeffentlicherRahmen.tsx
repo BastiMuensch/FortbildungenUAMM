@@ -1,15 +1,9 @@
 import { bereichsPfad, bereichsKalenderAbo, type OeffentlicherBezirk } from "@/lib/oeffentlicherBereich";
 import { ladeSchulamt } from "@/lib/schulamt";
 import Link from "next/link";
-import { CalendarDays, ListFilter, LogIn, Mail } from "lucide-react";
+import { CalendarDays, ListFilter, LogIn } from "lucide-react";
 import { Marke } from "@/components/Marke";
 import { fortbildungsZusatz } from "@/lib/marke";
-
-const NAVIGATION = [
-  { href: "/fortbildungen", label: "Alle Fortbildungen", icon: ListFilter },
-  { href: "/kalender", label: "Kalender", icon: CalendarDays },
-  { href: "/login", label: "Verwaltung", icon: LogIn, hervorheben: true },
-];
 
 export async function OeffentlicherRahmen({
   children, bezirk,
@@ -19,9 +13,11 @@ export async function OeffentlicherRahmen({
 }) {
   const schulamt = await ladeSchulamt();
   const basis = bereichsPfad(bezirk);
-  const navigation = bezirk
-    ? [...NAVIGATION.slice(0, 2), { href: "#kontakt", label: "Kontakt & Anfragen", icon: Mail }, ...NAVIGATION.slice(2)]
-    : NAVIGATION;
+  const navigation = [
+    { href: basis || "/", label: "Kalender", icon: CalendarDays },
+    { href: `${basis}/fortbildungen`, label: "Fortbildungen", icon: ListFilter },
+    { href: "/login", label: "Verwaltung", icon: LogIn },
+  ];
   return (
     <div className="flex min-h-full flex-col overflow-x-clip">
       <a
@@ -32,7 +28,7 @@ export async function OeffentlicherRahmen({
       </a>
 
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-stretch gap-x-1 px-3 sm:flex-nowrap sm:gap-x-6 sm:px-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 sm:flex-nowrap">
           <Link
             href={basis || "/"}
             aria-label={bezirk ? `${bezirk.name} – Startseite` : "weiter.bilden – Startseite"}
@@ -45,29 +41,22 @@ export async function OeffentlicherRahmen({
             />
           </Link>
 
-          <nav className="ml-auto flex items-stretch">
-            {navigation.map(({ href, label, icon: Icon, hervorheben }) => (
+          <nav aria-label="Hauptmenü" className="flex flex-wrap items-stretch">
+            {navigation.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
-                href={href === "/login" ? href : `${basis}${href}`}
-                aria-label={label}
-                className={
-                  hervorheben
-                    ? "my-2 ml-1 flex items-center gap-2 rounded-lg bg-primary px-2.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 sm:px-3"
-                    : "flex items-center gap-2 border-b-2 border-transparent px-2.5 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground sm:px-3"
-                }
+                href={href}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3"
               >
-                <Icon className="size-4" aria-hidden />
-            <span className={hervorheben ? "sr-only min-[420px]:not-sr-only" : "sr-only sm:not-sr-only"}>
-                  {label}
-                </span>
+                <Icon className="hidden size-4 sm:block" aria-hidden />
+                {label}
               </Link>
             ))}
           </nav>
         </div>
       </header>
 
-      <main id="inhalt" className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:py-14">
+      <main id="inhalt" className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:py-8">
         {bezirk ? <p className="mb-5 text-sm text-muted-foreground">Schulamtsbezirk {bezirk.name} · <Link href="/" className="underline underline-offset-4 hover:text-foreground">Alle Angebote in Schwaben</Link></p> : null}
         {children}
       </main>
@@ -79,6 +68,7 @@ export async function OeffentlicherRahmen({
           </p>
 
           <nav className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
+            {bezirk ? <Link href={`${basis}#kontakt`} className="hover:text-foreground">Kontakt &amp; Anfragen</Link> : null}
             <Link href="/impressum" className="hover:text-foreground">
               Impressum
             </Link>

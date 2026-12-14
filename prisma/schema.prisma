@@ -222,16 +222,16 @@ model Fortbildung {
   // --- Freigabe ---
   /// ENTWURF | EINGEREICHT | VEROEFFENTLICHT | ABGESAGT | ARCHIVIERT
   ///
-  /// EINGEREICHT liegt zwischen Entwurf und Veröffentlichung: Referentinnen
-  /// und Referenten reichen dorthin ein, die Administration gibt frei. Öffentlich
-  /// sichtbar sind weiterhin nur VEROEFFENTLICHT und ABGESAGT.
-  status           String    @default("ENTWURF")
-  eingereichtAm    DateTime? @db.Timestamptz(3)
-  freigegebenAm    DateTime? @db.Timestamptz(3)
-  freigegebenVonId String?
+  /// VEROEFFENTLICHT ist der Freigabestatus, auch für interne SchiLf.
+  status            String    @default("ENTWURF")
+  /// Ausdrückliche öffentliche Freigabe für SchiLf. Bei anderen Formen ohne Wirkung.
+  schilfOeffentlich Boolean   @default(false)
+  eingereichtAm     DateTime? @db.Timestamptz(3)
+  freigegebenAm     DateTime? @db.Timestamptz(3)
+  freigegebenVonId  String?
   /// Begründung bei einer Zurückweisung — die einreichende Person soll
   /// erfahren, was noch fehlt.
-  freigabeNotiz    String?
+  freigabeNotiz     String?
 
   createdById String?
   /// Genau ein organisatorisch zuständiger Schulamtsbezirk.

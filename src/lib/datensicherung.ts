@@ -42,7 +42,14 @@ export function datensicherungKonfiguriert(): boolean {
   return EMPFAENGER_FORMAT.test((process.env.DATENSICHERUNG_AGE_EMPFAENGER ?? "").trim());
 }
 
-function spoolVerzeichnis(): string { return resolve(process.env.DATENSICHERUNG_SPOOL ?? "/var/lib/fortbildungsportal/sicherungen"); }
+function datensicherungsAutomatikAktiv(): boolean {
+  return process.env.DATENSICHERUNG_SCHEDULER !== "off" && datensicherungKonfiguriert();
+}
+
+function spoolVerzeichnis(): string {
+  // Das Sicherungsvolume wird erst zur Laufzeit eingebunden.
+  return resolve(/* turbopackIgnore: true */ process.cwd(), process.env.DATENSICHERUNG_SPOOL ?? "/var/lib/fortbildungsportal/sicherungen");
+}
 
 async function sicheresSpoolVerzeichnis(): Promise<string> {
   const ordner = spoolVerzeichnis();
@@ -232,7 +239,7 @@ export async function ladeDatensicherungsUebersicht() {
   const pakete = await prisma.datensicherung.findMany({ orderBy: { tag: "desc" }, select: datensicherungAuswahl });
   const heute = berlinTag();
   const loeschgrenze = tageVor(heute, fristTage() - 1);
-  return { heute, konfiguriert: datensicherungKonfiguriert(), automatikAktiv: process.env.DATENSICHERUNG_SCHEDULER !== "off", fristTage: fristTage(), pakete: pakete.map((paket) => ({ ...paket, bytes: paket.bytes === null ? null : Number(paket.bytes), abgelegtVonName: paket.abgelegtVon?.name ?? null, abgelegtVon: undefined, abgelaufen: paket.tag < loeschgrenze })) };
+  return { heute, konfiguriert: datensicherungKonfiguriert(), automatikAktiv: datensicherungsAutomatikAktiv(), fristTage: fristTage(), pakete: pakete.map((paket) => ({ ...paket, bytes: paket.bytes === null ? null : Number(paket.bytes), abgelegtVonName: paket.abgelegtVon?.name ?? null, abgelegtVon: undefined, abgelaufen: paket.tag < loeschgrenze })) };
 }
 
 export async function oeffneDatensicherung(id: string): Promise<{ stream: Readable; dateiname: string; sha256: string; bytes: number } | null> {
@@ -263,7 +270,7 @@ export function starteDatensicherungsScheduler(): void {
       await bereinigeDatensicherungen();
       // Der 06:00-Lauf wird beim nächsten Stundenintervall bzw. nach einem
       // Neustart nachgeholt. Vor sechs Uhr wird kein neues Tagespaket erzeugt.
-      if (process.env.DATENSICHERUNG_SCHEDULER !== "off" && Number(formatZeit(new Date()).slice(0, 2)) >= 6) await erstelleTagesDatensicherung();
+      if (datensicherungsAutomatikAktiv() && Number(formatZeit(new Date()).slice(0, 2)) >= 6) await erstelleTagesDatensicherung();
     } catch (error) { console.error("[Datensicherung] fehlgeschlagen:", sichereFehlerklasse(error)); }
   };
   void pruefen();

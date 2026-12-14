@@ -19,16 +19,16 @@ import { FortbildungForm } from "@/components/admin/FortbildungForm";
 import { LoeschenKnopf } from "@/components/admin/LoeschenKnopf";
 import { Button } from "@/components/ui/button";
 import {
-  STATUS_OEFFENTLICH,
   STATUS_FUER_REFERENTEN,
   darfFreigeben,
+  istInterneSchilf,
   organisationsformLabel,
-  type FortbildungStatus,
 } from "@/constants/fortbildung";
 import { formatDatumZeit, formatZeitraum } from "@/lib/datetime";
 import { StatusKennzeichen } from "@/components/admin/Kennzeichen";
 import { Freigabestand } from "@/components/admin/Freigabestand";
 import { FibsSchalter, type FibsEintrag } from "@/components/admin/FibsSchalter";
+import { FibsDatenKopieren } from "@/components/admin/FibsDatenKopieren";
 import { FreigabeLeiste } from "@/components/admin/FreigabeLeiste";
 import { Aenderungsverlauf } from "@/components/admin/Aenderungsverlauf";
 import { DauerKorrektur } from "@/components/admin/DauerKorrektur";
@@ -38,6 +38,8 @@ import { schuljahrBezeichnung } from "@/lib/schuljahr";
 import type { SuchParameter } from "@/lib/filter";
 import { TeilnahmebescheinigungDruck } from "@/components/admin/TeilnahmebescheinigungDruck";
 import { istBescheinigungVerfuegbar } from "@/lib/teilnahmebescheinigung";
+import { erstelleFibsVorlage } from "@/lib/fibs/vorlage";
+import { oeffentlicheFortbildungWhere } from "@/lib/queries";
 
 export const metadata = { title: "Fortbildung bearbeiten" };
 
@@ -65,30 +67,33 @@ export default async function FortbildungBearbeitenPage({
   const suchparameter = await searchParams;
   const gespeichert = Array.isArray(suchparameter.gespeichert) ? suchparameter.gespeichert[0] : suchparameter.gespeichert;
   const rueckkehrUrl = erlaubteAdminRueckkehr(suchparameter.zurueck);
+  const bereich = fortbildungScope(user);
 
-  const [fortbildung, daten] = await Promise.all([
+  const [fortbildung, daten, oeffentlicherEintrag] = await Promise.all([
     prisma.fortbildung.findFirst({
       // Referentinnen und Referenten dürfen nur eigene bzw. ihnen
       // zugeordnete Fortbildungen öffnen. Die Seitenprüfung ist zusätzlich
       // zu den Berechtigungsprüfungen in den Server Actions nötig.
-      where: { AND: [{ id }, fortbildungScope(user)] },
+      where: { id, AND: [bereich] },
       include: {
         schlagworte: { include: { schlagwort: { select: { name: true, istPflicht: true } } } },
         kompetenzen: { select: { kompetenzCode: true } },
         referenten: { select: { referentId: true } },
         fibsEingetragenVon: { select: { name: true, email: true } },
         freigegebenVon: { select: { name: true, email: true } },
-        veranstaltungsort: { select: { name: true } },
+        veranstaltungsort: { select: { name: true, ort: true, strasse: true } },
       },
     }),
     ladeFormularDaten(user),
+    prisma.fortbildung.findFirst({
+      where: { id, AND: [bereich, oeffentlicheFortbildungWhere()] },
+      select: { id: true },
+    }),
   ]);
 
   if (!fortbildung) notFound();
 
-  const istOeffentlich = STATUS_OEFFENTLICH.includes(
-    fortbildung.status as FortbildungStatus,
-  );
+  const intern = istInterneSchilf(fortbildung);
   const freigabeberechtigt = darfFreigeben(user.role);
   const wartetAufFreigabe = fortbildung.status === "EINGEREICHT";
   const einreichungsliste = einreichungenUrl(user.role, {
@@ -100,6 +105,7 @@ export default async function FortbildungBearbeitenPage({
   const rueckbereich = rueckziel.pathname === "/admin/fortbildungen"
     ? aktivesMenueziel(rueckziel.pathname, rueckziel.searchParams, user.role)
     : rueckziel.pathname;
+  const fibsVorlage = freigabeberechtigt ? erstelleFibsVorlage(fortbildung) : null;
   const darfInhaltBearbeiten =
     freigabeberechtigt ||
     STATUS_FUER_REFERENTEN.includes(fortbildung.status as never);
@@ -136,10 +142,10 @@ export default async function FortbildungBearbeitenPage({
             {fortbildung.eingereichtAm
               ? `Eingereicht am ${formatDatumZeit(fortbildung.eingereichtAm)}.`
               : ""}{" "}
-            Die Administration prüft die Ausschreibung vor der Veröffentlichung.
+            Die Administration prüft die Angaben vor der Freigabe.
           </p>
           {freigabeberechtigt ? (
-            <FreigabeLeiste id={fortbildung.id} titel={fortbildung.titel} lehrgangsnummer={fortbildung.fibsLehrgangsnummer} />
+            <FreigabeLeiste id={fortbildung.id} titel={fortbildung.titel} intern={intern} lehrgangsnummer={fortbildung.fibsLehrgangsnummer} />
           ) : null}
         </div>
       ) : null}
@@ -201,6 +207,7 @@ export default async function FortbildungBearbeitenPage({
             kurztitel: fortbildung.kurztitel,
             beschreibungHtml: fortbildung.beschreibungHtml,
             organisationsform: fortbildung.organisationsform,
+            schilfOeffentlich: fortbildung.schilfOeffentlich,
             maxTn: fortbildung.maxTn,
             format: fortbildung.format,
             beginn: fortbildung.beginn,
@@ -223,13 +230,13 @@ export default async function FortbildungBearbeitenPage({
         />
       ) : (
         <div className="space-y-3">
-          <StatusKennzeichen status={fortbildung.status} />
+          <StatusKennzeichen status={fortbildung.status} intern={intern} />
           <FibsSchalter {...fibsEintrag} />
           {freigabeHinweis}
           <div className="border-l-4 border-primary bg-primary/5 px-5 py-4">
             <p className="font-medium">Von der Administration freigegeben</p>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Veröffentlichte oder archivierte Ausschreibungen können nur noch
+              Freigegebene oder archivierte Fortbildungen können nur noch
               von der Administration vollständig geändert werden. Nach dem Termin
               können Sie unten die tatsächliche Dauer korrigieren. Die tatsächliche
               Teilnehmerzahl können Sie bei eigenen SchiLf weiterhin unter
@@ -247,7 +254,8 @@ export default async function FortbildungBearbeitenPage({
 
       <section aria-label="Weitere Aktionen zur Fortbildung" className="my-6 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          {istOeffentlich ? (
+          {fibsVorlage ? <FibsDatenKopieren vorlage={fibsVorlage} /> : null}
+          {oeffentlicherEintrag ? (
             <Button nativeButton={false}
               variant="outline"
               size="sm"

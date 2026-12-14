@@ -13,7 +13,7 @@ export function Freigabestand({ status, createdAt, eingereichtAm, freigegebenAm 
   const schritte = [
     { status: "ENTWURF", titel: status === "ENTWURF" ? "Entwurf" : "Erfasst", datum: createdAt },
     { status: "EINGEREICHT", titel: "Eingereicht", datum: eingereichtAm },
-    { status: "VEROEFFENTLICHT", titel: "Veröffentlicht", datum: freigegebenAm },
+    { status: "VEROEFFENTLICHT", titel: statusLabel("VEROEFFENTLICHT"), datum: freigegebenAm },
   ];
   if (!regulaer) schritte.push({ status, titel: statusLabel(status), datum: null });
   return (

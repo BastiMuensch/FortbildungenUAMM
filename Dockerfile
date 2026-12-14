@@ -1,10 +1,13 @@
 # Mehrstufiger Build: Die Laufzeit enthält weder Quellcode noch Build-Werkzeuge.
-FROM node:22-alpine AS deps
+FROM node:22-alpine AS nodebasis
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
+
+FROM nodebasis AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:22-alpine AS builder
+FROM nodebasis AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -16,7 +19,7 @@ ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 RUN npx prisma generate
 RUN npm run build
 
-FROM node:22-alpine AS runner
+FROM nodebasis AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 

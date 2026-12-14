@@ -57,16 +57,20 @@ export async function fortbildungsMetadaten({
 }
 
 export async function FortbildungsDetailInhalt({
-  params, bezirk,
+  params, bezirk, searchParams,
 }: {
   params: Promise<{ slug: string }>;
   bezirk?: OeffentlicherBezirk;
+  searchParams: Promise<import("@/lib/filter").SuchParameter>;
 }) {
   const { slug } = await params;
   const fortbildung = await ladeFortbildung(slug, bezirk?.id);
   if (!fortbildung) notFound();
 
   const basis = bereichsPfad(bezirk);
+  const { zurueck } = await searchParams;
+  const listenPfad = `${basis}/fortbildungen`;
+  const rueckkehr = oeffentlicheRueckkehr(zurueck, basis) ?? new URL(listenPfad, "https://portal.invalid");
   const abo = bereichsKalenderAbo(bezirk);
   const einzelTermin = `${abo}${bezirk ? "&" : "?"}slug=${encodeURIComponent(fortbildung.slug)}`;
   const abgesagt = fortbildung.status === "ABGESAGT";
@@ -90,11 +94,11 @@ export async function FortbildungsDetailInhalt({
   return (
     <article className="mx-auto max-w-3xl">
       <Link
-        href={`${basis}/fortbildungen`}
+        href={rueckkehr.pathname + rueckkehr.search}
         className="mb-8 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ChevronLeft className="size-4" aria-hidden />
-        Zur Übersicht
+        {rueckkehr.pathname === listenPfad ? "Zur Fortbildungsliste" : "Zum Kalender"}
       </Link>
 
       <header
@@ -191,6 +195,58 @@ export async function FortbildungsDetailInhalt({
         </Angabe>
       </dl>
 
+      {!abgesagt ? (
+        <section className="my-6 rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="anmeldung">
+          <h2 id="anmeldung" className="etikett mb-3 text-muted-foreground">
+            {teilnahmeSchulintern ? "Teilnahme" : "Anmeldung"}
+          </h2>
+          <Anmeldestatus
+            fibsUrl={fortbildung.fibsUrl}
+            inFibs={fortbildung.inFibs}
+            organisationsform={fortbildung.organisationsform}
+          />
+
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {fibsAnmeldungAktiv && fortbildung.fibsUrl ? (
+              <Button nativeButton={false}
+                render={<a href={fortbildung.fibsUrl} target="_blank" rel="noopener noreferrer">
+                    Zur Anmeldung in FIBS
+                    <ExternalLink className="size-4" aria-hidden />
+                  </a>
+                }
+              />
+            ) : null}
+
+            <Button nativeButton={false}
+              variant="outline"
+              render={<a href={einzelTermin}>
+                  <CalendarPlus className="size-4" aria-hidden />
+                  Termin speichern (.ics)
+                </a>
+              }
+            />
+
+            {fortbildung.fibsLehrgangsnummer ? (
+              <span className="text-sm text-muted-foreground">
+                FIBS-Nummer{" "}
+                <span className="zahl">{fortbildung.fibsLehrgangsnummer}</span>
+              </span>
+            ) : null}
+          </div>
+        </section>
+      ) : (
+        <div className="my-6 rounded-xl border bg-card p-4 sm:p-5">
+          <Button nativeButton={false}
+            variant="outline"
+            render={<a href={einzelTermin}>
+                <CalendarPlus className="size-4" aria-hidden />
+                Termin speichern (.ics)
+              </a>
+            }
+          />
+        </div>
+      )}
+
       <div
         className="beschreibung mt-8"
         // Der Inhalt wurde beim Speichern serverseitig auf eine enge
@@ -250,59 +306,19 @@ export async function FortbildungsDetailInhalt({
         </section>
       ) : null}
 
-      {!abgesagt ? (
-        <section className="mt-10 border-t pt-6" aria-labelledby="anmeldung">
-          <h2 id="anmeldung" className="etikett mb-3 text-muted-foreground">
-            {teilnahmeSchulintern ? "Teilnahme" : "Anmeldung"}
-          </h2>
-          <Anmeldestatus
-            fibsUrl={fortbildung.fibsUrl}
-            inFibs={fortbildung.inFibs}
-            organisationsform={fortbildung.organisationsform}
-          />
-
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            {fibsAnmeldungAktiv && fortbildung.fibsUrl ? (
-              <Button nativeButton={false}
-                render={<a href={fortbildung.fibsUrl} target="_blank" rel="noopener noreferrer">
-                    Zur Anmeldung in FIBS
-                    <ExternalLink className="size-4" aria-hidden />
-                  </a>
-                }
-              />
-            ) : null}
-
-            <Button nativeButton={false}
-              variant="outline"
-              render={<a href={einzelTermin}>
-                  <CalendarPlus className="size-4" aria-hidden />
-                  Termin speichern (.ics)
-                </a>
-              }
-            />
-
-            {fortbildung.fibsLehrgangsnummer ? (
-              <span className="text-sm text-muted-foreground">
-                FIBS-Nummer{" "}
-                <span className="zahl">{fortbildung.fibsLehrgangsnummer}</span>
-              </span>
-            ) : null}
-          </div>
-        </section>
-      ) : (
-        <div className="mt-10 border-t pt-6">
-          <Button nativeButton={false}
-            variant="outline"
-            render={<a href={einzelTermin}>
-                <CalendarPlus className="size-4" aria-hidden />
-                Termin speichern (.ics)
-              </a>
-            }
-          />
-        </div>
-      )}
     </article>
   );
+}
+
+function oeffentlicheRueckkehr(wert: string | string[] | undefined, basis: string) {
+  if (typeof wert !== "string") return null;
+  try {
+    const url = new URL(wert, "https://portal.invalid");
+    const ziele = [basis || "/", `${basis}/kalender`, `${basis}/fortbildungen`];
+    return url.origin === "https://portal.invalid" && ziele.includes(url.pathname) ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 function Angabe({

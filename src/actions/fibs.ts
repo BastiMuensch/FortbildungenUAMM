@@ -50,8 +50,7 @@ export async function starteFibsImport(
   });
 
   if (uebernehmen) {
-    revalidatePath("/admin", "layout");
-    revalidatePath("/fortbildungen");
+    revalidatePath("/", "layout");
   }
 
   return { ergebnis, fehler: ergebnis.fehler };

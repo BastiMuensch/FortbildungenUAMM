@@ -488,6 +488,14 @@ umgerechnet. Die Migration auf `TIMESTAMPTZ` interpretiert bestehende
 `TIMESTAMP`-Werte ausdrücklich als UTC, damit sich vorhandene Termine nicht
 verschieben.
 
+## Ausschreibungen für FIBS vorbefüllen
+
+Bei veröffentlichten RLFB- und ALP-Angeboten mit offener FIBS-Ausschreibung
+steht der Administration auf der Detailseite **Für FIBS kopieren** zur
+Verfügung. Der [lokale FIBS-Vorbefüller](scripts/fibs-browser/README.md) übernimmt
+die Daten in den geöffneten FIBS-Schritt für Rahmendaten, Schularten,
+Verschlagwortung oder DigCompEdu. Die Prüfung und das Speichern erfolgen in FIBS.
+
 ## FIBS-Import
 
 Vorbereitet unter `src/lib/fibs/`, standardmäßig **abgeschaltet**

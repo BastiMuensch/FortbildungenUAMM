@@ -16,7 +16,16 @@ import {
  * und damit ein Entwurf öffentlich.
  */
 export function oeffentlicheFortbildungWhere(bezirkId?: string): Prisma.FortbildungWhereInput {
-  return { AND: [operativeFortbildungWhere(), { status: { in: STATUS_OEFFENTLICH }, ...(bezirkId ? { bezirkId } : {}) }] };
+  return {
+    AND: [
+      operativeFortbildungWhere(),
+      {
+        status: { in: STATUS_OEFFENTLICH },
+        ...(bezirkId ? { bezirkId } : {}),
+        OR: [{ organisationsform: { not: "SCHILF" } }, { schilfOeffentlich: true }],
+      },
+    ],
+  };
 }
 
 /**

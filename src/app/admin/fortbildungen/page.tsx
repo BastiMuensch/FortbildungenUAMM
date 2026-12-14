@@ -57,6 +57,7 @@ export default async function FortbildungenSeite({
         titel: true,
         kurztitel: true,
         organisationsform: true,
+        schilfOeffentlich: true,
         format: true,
         beginn: true,
         ende: true,

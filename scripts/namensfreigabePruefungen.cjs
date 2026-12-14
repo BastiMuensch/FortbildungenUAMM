@@ -132,7 +132,7 @@ const pdfText = (daten) => execFileSync(process.env.PDF_PYTHON || "python3", ["-
       data: {
         slug: `${prefix}-oeffentlich`, titel: `${prefix}-Öffentliche Ausgabe`,
         beschreibungHtml: "<p>Öffentliche Testveranstaltung</p>", beschreibungText: "Öffentliche Testveranstaltung",
-        organisationsform: "SCHILF", maxTn: 20, format: "ESESSION",
+        organisationsform: "SCHILF", schilfOeffentlich: true, maxTn: 20, format: "ESESSION",
         beginn: new Date("2099-09-15T08:00:00Z"), ende: new Date("2099-09-15T10:00:00Z"),
         veranstaltungsortId: ort.id, schularten: ["GRUNDSCHULE"], status: "VEROEFFENTLICHT", bezirkId: bezirkA.id,
         referenten: { create: { referentId: referentAUser.referent.id } },

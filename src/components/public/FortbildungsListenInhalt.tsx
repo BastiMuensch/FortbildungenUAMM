@@ -1,4 +1,6 @@
 import { bereichsPfad, type OeffentlicherBezirk } from "@/lib/oeffentlicherBereich";
+import Link from "next/link";
+import { CalendarDays } from "lucide-react";
 
 import { prisma } from "@/lib/prisma";
 import {
@@ -154,16 +156,21 @@ export async function FortbildungsListenInhalt({
 
   return (
     <div className="space-y-7">
-      <header className="rounded-2xl border border-border bg-secondary/45 px-5 py-7 sm:px-7">
-        <p className="mb-2 text-sm font-medium text-primary">Fortbildungsprogramm</p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Fortbildungen</h1>
-        <p className="mt-2 text-muted-foreground">
+      <header className="flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-[#142f48] px-5 py-6 text-[#fbfbf2] sm:px-7">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Alle Fortbildungen</h1>
+          <p className="mt-2 text-sm text-white/85">
           {fortbildungen.length === 0
             ? "Kein Treffer"
             : `${fortbildungen.length} ${fortbildungen.length === 1 ? "Angebot" : "Angebote"}`}
           {gefiltert ? " für die gewählte Auswahl" : ""}
           {zeigeVergangene ? ", inklusive vergangener Termine" : ""}
-        </p>
+          </p>
+        </div>
+        <Link href={baueUrl(basis || "/", params, { ansicht: "woche" })}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/40 px-3 text-sm font-medium hover:bg-white/10">
+          <CalendarDays className="size-4" aria-hidden /> Im Kalender ansehen
+        </Link>
       </header>
 
       <Schnellzugriffe
@@ -188,7 +195,7 @@ export async function FortbildungsListenInhalt({
         />
       ) : (
         <div className="pt-2">
-          <MonatsGruppen basisPfad={basis} fortbildungen={fortbildungen} />
+          <MonatsGruppen basisPfad={basis} fortbildungen={fortbildungen} rueckkehr={baueUrl(`${basis}/fortbildungen`, params, {})} />
         </div>
       )}
     </div>
